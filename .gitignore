@@ -1,0 +1,28 @@
+# Build outputs
+/dist/
+/bin/
+/web/node_modules/
+/web/dist/
+
+# Local state
+*.db
+*.sqlite
+/.circadian/
+circadian.local.yml
+
+# Editors / OS
+.DS_Store
+.vscode/
+.idea/
+
+# Agent scratch
+.agents/
+CLAUDE.local.md
+
+# Plans, decisions and architecture notes stay local
+/docs/PLAN.md
+/docs/DECISIONS.md
+/docs/ARCHITECTURE*.md
+/docs/plans/
+/docs/decisions/
+/docs/architecture/

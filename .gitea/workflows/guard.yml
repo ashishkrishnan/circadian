@@ -1,0 +1,39 @@
+name: guard
+on:
+  push:
+  pull_request:
+
+# Circadian is a generic project. Nothing about any particular lab (names,
+# people, domains, private addresses, MACs) may enter the public tree.
+# Examples use RFC 5737 addresses (192.0.2.x) and locally administered MACs
+# (02:00:00:00:00:xx). A comma-separated list of words that must never appear
+# can be supplied as the repository secret LAB_WORDS (kept out of the tree on
+# purpose).
+jobs:
+  no-lab-data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reject private addresses and real-looking MACs
+        run: |
+          set -e
+          pattern='(^|[^0-9.])(192\.168|10)\.[0-9]{1,3}\.[0-9]{1,3}|(^|[^0-9a-f:])[0-9a-f]{2}(:[0-9a-f]{2}){5}'
+          if grep -rIEn --exclude-dir=.git --exclude-dir=node_modules "$pattern" . \
+             | grep -vE '^\./\.gitea/workflows/guard\.yml' \
+             | grep -vE '02:00:00:00:00:[0-9a-f]{2}'; then
+            echo "::error::Private IPv4 or MAC addresses found. Use 192.0.2.x and 02:00:00:00:00:xx in examples."
+            exit 1
+          fi
+          echo "addresses: clean"
+      - name: Reject lab-specific words (from secret LAB_WORDS)
+        env:
+          LAB_WORDS: ${{ secrets.LAB_WORDS }}
+        run: |
+          set -e
+          if [ -z "$LAB_WORDS" ]; then echo "LAB_WORDS not set; skipping"; exit 0; fi
+          echo "$LAB_WORDS" | tr ',' '\n' | sed '/^$/d' > /tmp/words
+          if grep -rIinf /tmp/words --exclude-dir=.git --exclude-dir=node_modules .; then
+            echo "::error::Lab-specific words found."
+            exit 1
+          fi
+          echo "words: clean"
