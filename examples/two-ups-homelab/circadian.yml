@@ -1,0 +1,92 @@
+# Example lab: two power groups, four nodes.
+#
+# The servers sit on a UPS with a data port, read through NUT. The network
+# gear and the controller sit on a second UPS with no port, watched by a
+# battery monitor that publishes to MQTT.
+#
+# Addresses are from the documentation range (RFC 5737) and the MACs are
+# locally administered. Replace both with your own.
+
+power_groups:
+  ups-servers:
+    sense: {adapter: nut, ups: servers@controller}
+    can_cut_outlets: true
+  ups-network:
+    sense:
+      adapter: mqtt
+      topic: battery/state
+      critical: status.alert_level==critical
+
+nodes:
+  gpu-box:
+    address: 192.0.2.18
+    power_group: ups-servers
+    shutdown: {adapter: sshdocker, docker_stop_timeout: 120}
+    # Wake methods are tried in order until the node is ready.
+    wake:
+      - {adapter: autopoweron}
+      - {adapter: wol, mac: "02:00:00:00:00:18"}
+      - {adapter: jetkvm, device: kvm-gpu}
+      - {adapter: smartplug, device: plug-gpu}
+    ready:
+      - {tcp: 22}
+      - {http: "http://192.0.2.18:4000/health"}
+    depends_on: [nas, core]
+
+  apps-box:
+    address: 192.0.2.19
+    power_group: ups-servers
+    shutdown: {adapter: sshdocker}
+    wake:
+      - {adapter: autopoweron}
+      - {adapter: wol, mac: "02:00:00:00:00:19"}
+    ready:
+      - {tcp: 22}
+    depends_on: [nas, core]
+
+  core:
+    address: 192.0.2.4
+    power_group: ups-servers
+    shutdown: {adapter: sshdocker}
+    wake:
+      - {adapter: autopoweron}
+      - {adapter: wol, mac: "02:00:00:00:00:04"}
+    ready:
+      - {tcp: 22}
+      - {http: "http://192.0.2.4:9000/api/status"}
+    # The NAS must be up before this node is woken.
+    depends_on: [nas]
+
+  nas:
+    address: 192.0.2.80
+    power_group: ups-servers
+    shutdown: {adapter: truenas}
+    wake:
+      - {adapter: autopoweron}
+    ready:
+      - {tcp: 443}
+      - {truenas_pools: ONLINE}
+      - {tcp: 2049}
+
+# Things the sequence can use or must wait for.
+devices:
+  kvm-gpu: {adapter: jetkvm, address: 192.0.2.22, atx: false}
+  plug-gpu: {adapter: tasmota, address: 192.0.2.31, metering: true}
+  router: {adapter: ping, address: 192.0.2.1, role: network}
+
+sequence:
+  shutdown:
+    trigger: {group: ups-servers, event: onbatt, grace_min: 3}
+    # Tiers run in order; nodes in a tier run in parallel. Storage goes last.
+    order:
+      - [gpu-box, apps-box]
+      - [core]
+      - [nas]
+    then: cut_outlets
+  restore:
+    order: from_depends_on
+    settle_sec: 120
+
+notify:
+  - {adapter: slack, webhook: "env://SLACK_WEBHOOK"}
+  - {adapter: alertmanager, url: "http://192.0.2.4:9093"}
