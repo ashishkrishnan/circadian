@@ -18,8 +18,12 @@ const defaultFile = "circadian.yml"
 const usage = `circadian: graceful shutdown and ordered restore for a homelab.
 
 Usage:
-  circadian validate [-f circadian.yml]   check a model file
-  circadian version                      print the version
+  circadian validate [-f circadian.yml]
+      check a model file
+  circadian plan [-f circadian.yml] [-only node,node] [shutdown|restore|drill]
+      show what a run would do, without doing it
+  circadian version
+      print the version
 `
 
 func main() {
@@ -40,6 +44,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "validate":
 		return validate(args[1:], stdout, stderr)
+	case "plan":
+		return plan(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "circadian: unknown command %q\n\n%s", args[0], usage)
 		return 2
