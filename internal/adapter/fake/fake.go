@@ -27,6 +27,8 @@ type Lab struct {
 	WakeFails map[string]bool
 	// CutFails makes cutting the group's outlets return an error.
 	CutFails map[string]bool
+	// Notes are reported by the node's shutdown, which still succeeds.
+	Notes map[string]string
 	// Work is how long each shutdown or wake call takes.
 	Work time.Duration
 
@@ -129,6 +131,9 @@ func (s shutdowner) Shutdown(_ context.Context, req adapter.Request) error {
 	defer s.lab.end()
 	if s.lab.ShutdownFails[req.Node] {
 		return fmt.Errorf("shutdown of %s refused with options %v", req.Node, req.Options)
+	}
+	if note, ok := s.lab.Notes[req.Node]; ok {
+		req.Notef("%s", note)
 	}
 	if !s.lab.ShutdownIgnored[req.Node] {
 		s.lab.Set(req.Node, adapter.Down)

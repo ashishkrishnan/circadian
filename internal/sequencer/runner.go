@@ -136,6 +136,7 @@ func (e *execution) emit(rec Record) {
 	rec.Time = e.now().UTC()
 	rec.Run = e.result.Run
 	rec.Error = e.scrub.Scrub(rec.Error)
+	rec.Message = e.scrub.Scrub(rec.Message)
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.Journal != nil {
@@ -326,7 +327,25 @@ func (e *execution) request(name string, node model.Node, a *model.Adapter) (ada
 	if err != nil {
 		return adapter.Request{}, err
 	}
-	return adapter.Request{Node: name, Address: node.Address, Options: opts, Devices: e.Model.Devices}, nil
+	devices := e.Model.Devices
+	if ref, ok := opts["device"].(string); ok {
+		if dev, found := devices[ref]; found {
+			resolved, err := e.scrub.Resolve(dev.Options)
+			if err != nil {
+				return adapter.Request{}, fmt.Errorf("device %s: %w", ref, err)
+			}
+			devices = map[string]model.Adapter{ref: {Adapter: dev.Adapter, Options: resolved}}
+		}
+	}
+	return adapter.Request{
+		Node:    name,
+		Address: node.Address,
+		Options: opts,
+		Devices: devices,
+		Note: func(message string) {
+			e.emit(Record{Event: EventNote, Node: name, Method: a.Adapter, Message: message})
+		},
+	}, nil
 }
 
 func (e *execution) cutGroups() []string {

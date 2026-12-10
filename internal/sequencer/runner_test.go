@@ -27,6 +27,8 @@ type rig struct {
 
 func newRig(t *testing.T, start adapter.State) *rig {
 	t.Helper()
+	t.Setenv("TRUENAS_API_KEY", "example-key")
+	t.Setenv("JETKVM_PASSWORD", "example-password")
 	m := exampleModel(t)
 	g := &rig{model: m, journal: filepath.Join(t.TempDir(), "journal.jsonl")}
 	g.runner = &Runner{
@@ -506,6 +508,29 @@ func TestSecretsReachTheAdapterAndNothingElse(t *testing.T) {
 	}
 	if observed[0].Event != EventRunStart || observed[len(observed)-1].Event != EventRunEnd {
 		t.Errorf("observed %d records, first %q, last %q", len(observed), observed[0].Event, observed[len(observed)-1].Event)
+	}
+}
+
+func TestAdapterNotesAreJournaledWithoutSecrets(t *testing.T) {
+	t.Setenv("CIRCADIAN_TEST_TOKEN", "hunter2-token")
+	g := newRig(t, adapter.Up)
+	core := g.model.Nodes["core"]
+	core.Shutdown = &model.Adapter{Adapter: "sshdocker", Options: map[string]any{"token": "env://CIRCADIAN_TEST_TOKEN"}}
+	g.model.Nodes["core"] = core
+	g.lab.Notes = map[string]string{"core": "db had to be killed (token hunter2-token)"}
+	res := g.run(t, Shutdown, BuildOptions{})
+	if !res.OK {
+		t.Fatalf("a note must not fail the step: %+v", res.Nodes["core"])
+	}
+	var notes []Record
+	for _, rec := range g.runner.Journal.Records() {
+		if rec.Event == EventNote {
+			notes = append(notes, rec)
+		}
+	}
+	if len(notes) != 1 || notes[0].Node != "core" || notes[0].Method != "sshdocker" ||
+		notes[0].Message != "db had to be killed (token ***)" {
+		t.Errorf("notes = %+v", notes)
 	}
 }
 

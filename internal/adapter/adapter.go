@@ -4,6 +4,9 @@ package adapter
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"strings"
 
 	"circadian/internal/model"
 )
@@ -19,12 +22,48 @@ const (
 )
 
 // Request names the node an adapter acts on and carries the adapter's
-// options from the model, with secret references already resolved.
+// options from the model, with secret references already resolved. Note,
+// when set, records something worth knowing about a step that still
+// succeeded, such as a container that had to be killed.
 type Request struct {
 	Node    string
 	Address string
 	Options map[string]any
 	Devices map[string]model.Adapter
+	Note    func(message string)
+}
+
+// Notef calls Note if it is set.
+func (r Request) Notef(format string, args ...any) {
+	if r.Note != nil {
+		r.Note(fmt.Sprintf(format, args...))
+	}
+}
+
+// Device returns the device named by the request's device option.
+func (r Request) Device() (string, model.Adapter, error) {
+	name, _ := r.Options["device"].(string)
+	if name == "" {
+		return "", model.Adapter{}, errors.New("device is required")
+	}
+	dev, ok := r.Devices[name]
+	if !ok {
+		return name, model.Adapter{}, fmt.Errorf("device %q is not defined", name)
+	}
+	return name, dev, nil
+}
+
+// DeviceURL returns the base URL of a device: its url option, or http://
+// followed by its address option.
+func DeviceURL(name string, dev model.Adapter) (string, error) {
+	if u, _ := dev.Options["url"].(string); u != "" {
+		return strings.TrimRight(u, "/"), nil
+	}
+	address, _ := dev.Options["address"].(string)
+	if address == "" {
+		return "", fmt.Errorf("device %q has no address", name)
+	}
+	return "http://" + address, nil
 }
 
 // Shutdowner shuts a node down. It returns once the shutdown is under way;

@@ -6,6 +6,9 @@
 #
 # Addresses are from the documentation range (RFC 5737) and the MACs are
 # locally administered. Replace both with your own.
+#
+# Secrets are never written here. A value of env://NAME is read from the
+# environment and file://path from a file, when the adapter needs it.
 
 power_groups:
   ups-servers:
@@ -26,7 +29,7 @@ nodes:
     wake:
       - {adapter: autopoweron}
       - {adapter: wol, mac: "02:00:00:00:00:18"}
-      - {adapter: jetkvm, device: kvm-gpu}
+      - {adapter: jetkvm, device: kvm-gpu, mac: "02:00:00:00:00:18"}
       - {adapter: smartplug, device: plug-gpu}
     ready:
       - {tcp: 22}
@@ -60,7 +63,7 @@ nodes:
   nas:
     address: 192.0.2.80
     power_group: ups-servers
-    shutdown: {adapter: truenas}
+    shutdown: {adapter: truenas, api_key: "env://TRUENAS_API_KEY"}
     wake:
       - {adapter: autopoweron}
     ready:
@@ -70,7 +73,7 @@ nodes:
 
 # Things the sequence can use or must wait for.
 devices:
-  kvm-gpu: {adapter: jetkvm, address: 192.0.2.22, atx: false}
+  kvm-gpu: {adapter: jetkvm, address: 192.0.2.22, password: "env://JETKVM_PASSWORD"}
   plug-gpu: {adapter: tasmota, address: 192.0.2.31, metering: true}
   router: {adapter: ping, address: 192.0.2.1, role: network}
 

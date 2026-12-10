@@ -16,6 +16,7 @@ const (
 	EventRunStart  = "run_start"
 	EventRunResume = "run_resume"
 	EventNode      = "node"
+	EventNote      = "note"
 	EventCut       = "cut"
 	EventRunEnd    = "run_end"
 )
@@ -45,6 +46,7 @@ type Record struct {
 	Outcome Outcome   `json:"outcome,omitempty"`
 	Method  string    `json:"method,omitempty"`
 	Error   string    `json:"error,omitempty"`
+	Message string    `json:"message,omitempty"`
 }
 
 // Unfinished is a run that started and never ended. Nodes and Cut hold the
