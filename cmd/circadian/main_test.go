@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,7 +32,7 @@ func TestRun(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errb bytes.Buffer
-			if code := run(tc.args, &out, &errb); code != tc.code {
+			if code := run(context.Background(), tc.args, &out, &errb); code != tc.code {
 				t.Errorf("code = %d, want %d (stderr: %s)", code, tc.code, errb.String())
 			}
 			if !strings.Contains(out.String(), tc.stdout) {

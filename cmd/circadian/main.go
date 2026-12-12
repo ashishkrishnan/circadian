@@ -3,10 +3,14 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"circadian/internal/model"
 )
@@ -22,15 +26,28 @@ Usage:
       check a model file
   circadian plan [-f circadian.yml] [-only node,node] [shutdown|restore|drill]
       show what a run would do, without doing it
+  circadian drill [-f circadian.yml] [-only node,node]
+      shut the nodes down and bring them back, without touching a UPS
+  circadian shutdown -reason why [-f circadian.yml] [-only node,node]
+      run the shutdown sequence
+  circadian restore [-f circadian.yml] [-only node,node]
+      run the restore sequence
+  circadian resume [-f circadian.yml] [-abandon]
+      continue a run that was interrupted
   circadian version
       print the version
 `
 
+var timeNow = time.Now
+
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
 }
 
-func run(args []string, stdout, stderr io.Writer) int {
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return 2
@@ -46,6 +63,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return validate(args[1:], stdout, stderr)
 	case "plan":
 		return plan(args[1:], stdout, stderr)
+	case "drill":
+		return drill(ctx, args[1:], stdout, stderr)
+	case "shutdown":
+		return shutdown(ctx, args[1:], stdout, stderr)
+	case "restore":
+		return restore(ctx, args[1:], stdout, stderr)
+	case "resume":
+		return resume(ctx, args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "circadian: unknown command %q\n\n%s", args[0], usage)
 		return 2

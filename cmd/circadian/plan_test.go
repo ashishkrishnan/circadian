@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"strings"
 	"testing"
 )
@@ -49,7 +50,7 @@ func TestPlan(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errb bytes.Buffer
 			args := append([]string{"plan", "-f", exampleFile}, tc.args...)
-			if code := run(args, &out, &errb); code != 0 {
+			if code := run(context.Background(), args, &out, &errb); code != 0 {
 				t.Fatalf("code = %d, stderr: %s", code, errb.String())
 			}
 			if out.String() != tc.want {
@@ -75,7 +76,7 @@ func TestPlanErrors(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errb bytes.Buffer
-			if code := run(append([]string{"plan"}, tc.args...), &out, &errb); code != tc.code {
+			if code := run(context.Background(), append([]string{"plan"}, tc.args...), &out, &errb); code != tc.code {
 				t.Errorf("code = %d, want %d", code, tc.code)
 			}
 			if !strings.Contains(errb.String(), tc.stderr) {
