@@ -50,6 +50,11 @@ func TestBuild(t *testing.T) {
 			Tiers:     [][]string{{"gpu-box", "apps-box"}, {"core"}},
 			CutGroups: []string{"ups-servers"},
 		}},
+		{"drill restore does not settle", Restore, BuildOptions{Drill: true}, Plan{
+			Kind:  Restore,
+			Tiers: [][]string{{"nas"}, {"core"}, {"apps-box", "gpu-box"}},
+			Drill: true,
+		}},
 		{"restore only one node", Restore, BuildOptions{Only: []string{"core"}}, Plan{
 			Kind:   Restore,
 			Tiers:  [][]string{{"core"}},

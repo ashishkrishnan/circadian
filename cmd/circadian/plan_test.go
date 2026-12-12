@@ -29,7 +29,6 @@ const wantDrill = `drill: shutdown
   then     nothing: a drill never commands a UPS
 
 drill: restore
-  settle   120 s
   tier 1   gpu-box (autopoweron, then wol, jetkvm, smartplug)
 `
 

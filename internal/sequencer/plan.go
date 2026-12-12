@@ -23,7 +23,7 @@ const (
 // Plan is what a run will do. Tiers run in order; nodes inside a tier run
 // in parallel. CutGroups are the power groups told to cut their outlets
 // after a shutdown; a drill never has any. Settle is the wait before a
-// restore starts.
+// restore starts; a drill does not wait, since mains never left.
 type Plan struct {
 	Kind      Kind          `json:"kind"`
 	Tiers     [][]string    `json:"tiers"`
@@ -58,7 +58,9 @@ func Build(m *model.Model, kind Kind, o BuildOptions) (Plan, error) {
 		} else {
 			p.Tiers = filter(r.Order.Tiers, only)
 		}
-		p.Settle = time.Duration(m.Sequence.Restore.SettleSec) * time.Second
+		if !o.Drill {
+			p.Settle = time.Duration(m.Sequence.Restore.SettleSec) * time.Second
+		}
 	default:
 		return Plan{}, fmt.Errorf("unknown plan kind %q", kind)
 	}
