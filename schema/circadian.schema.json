@@ -23,6 +23,16 @@
       "propertyNames": {"$ref": "#/$defs/name"},
       "additionalProperties": {"$ref": "#/$defs/adapter"}
     },
+    "controller": {
+      "description": "The machine circadian runs on.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["power_group"],
+      "properties": {
+        "power_group": {"$ref": "#/$defs/name"},
+        "self_halt": {"type": "boolean"}
+      }
+    },
     "sequence": {"$ref": "#/$defs/sequence"},
     "notify": {
       "type": "array",

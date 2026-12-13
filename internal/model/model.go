@@ -110,11 +110,19 @@ type Sequence struct {
 	Restore  Restore  `yaml:"restore"`
 }
 
+// Controller describes the machine circadian runs on. With SelfHalt, the
+// controller powers itself off when its own power group runs low.
+type Controller struct {
+	PowerGroup string `yaml:"power_group"`
+	SelfHalt   bool   `yaml:"self_halt,omitempty"`
+}
+
 // Model is a whole circadian.yml.
 type Model struct {
 	PowerGroups map[string]PowerGroup `yaml:"power_groups"`
 	Nodes       map[string]Node       `yaml:"nodes"`
 	Devices     map[string]Adapter    `yaml:"devices,omitempty"`
+	Controller  *Controller           `yaml:"controller,omitempty"`
 	Sequence    Sequence              `yaml:"sequence"`
 	Notify      []Adapter             `yaml:"notify,omitempty"`
 }

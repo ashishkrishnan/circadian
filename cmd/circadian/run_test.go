@@ -41,6 +41,7 @@ func newBench(t *testing.T, start adapter.State) *bench {
 	t.Helper()
 	t.Setenv("TRUENAS_API_KEY", "example-key")
 	t.Setenv("JETKVM_PASSWORD", "example-password")
+	t.Setenv("NUT_PASSWORD", "example-password")
 	t.Setenv("SLACK_WEBHOOK", "http://192.0.2.9/hook")
 	data, err := os.ReadFile(exampleFile)
 	if err != nil {

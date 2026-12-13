@@ -29,6 +29,7 @@ func newRig(t *testing.T, start adapter.State) *rig {
 	t.Helper()
 	t.Setenv("TRUENAS_API_KEY", "example-key")
 	t.Setenv("JETKVM_PASSWORD", "example-password")
+	t.Setenv("NUT_PASSWORD", "example-password")
 	m := exampleModel(t)
 	g := &rig{model: m, journal: filepath.Join(t.TempDir(), "journal.jsonl")}
 	g.runner = &Runner{

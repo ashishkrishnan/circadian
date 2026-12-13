@@ -38,6 +38,28 @@ func checkReferences(root ast.Node, m *Model) []Problem {
 
 	c.cycles()
 
+	if ctl := m.Controller; ctl != nil {
+		if _, ok := m.PowerGroups[ctl.PowerGroup]; !ok {
+			c.errorf([]string{"controller", "power_group"}, "power group %q is not defined", ctl.PowerGroup)
+		}
+	}
+	for _, name := range sortedKeys(m.PowerGroups) {
+		sense := m.PowerGroups[name].Sense
+		if sense == nil || sense.Adapter != "timer" {
+			continue
+		}
+		path := []string{"power_groups", name, "sense", "follows"}
+		follows, _ := sense.Options["follows"].(string)
+		switch other, ok := m.PowerGroups[follows]; {
+		case follows == name:
+			c.errorf(path, "a power group cannot follow itself")
+		case !ok:
+			c.errorf(path, "power group %q is not defined", follows)
+		case other.Sense == nil || other.Sense.Adapter == "timer":
+			c.errorf(path, "power group %q has no sensor of its own to follow", follows)
+		}
+	}
+
 	sd := m.Sequence.Shutdown
 	c.tiers([]string{"sequence", "shutdown", "order"}, sd.Order, func(node, dep string, nodeTier, depTier int) string {
 		if nodeTier >= depTier {

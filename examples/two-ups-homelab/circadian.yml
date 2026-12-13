@@ -12,13 +12,25 @@
 
 power_groups:
   ups-servers:
-    sense: {adapter: nut, ups: servers@controller}
+    sense:
+      adapter: nut
+      ups: servers@192.0.2.2
+      username: circadian
+      password: "env://NUT_PASSWORD"
     can_cut_outlets: true
   ups-network:
     sense:
       adapter: mqtt
+      broker: mqtt://192.0.2.2:1883
       topic: battery/state
+      on_battery: battery.current_amps<-0.5
       critical: status.alert_level==critical
+      availability_topic: battery/availability
+
+# The machine circadian runs on. It halts itself when its own UPS runs low.
+controller:
+  power_group: ups-network
+  self_halt: true
 
 nodes:
   gpu-box:
