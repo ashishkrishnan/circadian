@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"circadian/internal/adapter"
@@ -191,31 +190,9 @@ func (s *session) finish(res sequencer.Result, err error) bool {
 	}
 	s.notify(notify.Event{
 		Run: res.Run, Kind: string(res.Plan.Kind), Phase: notify.End, Drill: res.Plan.Drill,
-		OK: res.OK, Reason: s.reason, Summary: summary(res),
+		OK: res.OK, Reason: s.reason, Summary: res.Summary(),
 	})
 	return res.OK && err == nil
-}
-
-func summary(res sequencer.Result) string {
-	var lines []string
-	add := func(name string, r sequencer.StepResult) {
-		if r.Outcome == sequencer.Done || r.Outcome == sequencer.Skipped && r.Error == "" {
-			return
-		}
-		line := name + ": " + string(r.Outcome)
-		if r.Error != "" {
-			line += ": " + r.Error
-		}
-		lines = append(lines, line)
-	}
-	for name, r := range res.Nodes {
-		add(name, r)
-	}
-	for group, r := range res.Cut {
-		add("outlets of "+group, r)
-	}
-	sort.Strings(lines)
-	return strings.Join(lines, "\n")
 }
 
 func exit(ok bool) int {

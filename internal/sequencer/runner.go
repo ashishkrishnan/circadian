@@ -96,6 +96,30 @@ func (r *Runner) Resume(ctx context.Context) (Result, bool, error) {
 	return res, true, err
 }
 
+// Summary lists, one per line, the nodes and outlet cuts that did not go
+// well. It is empty for a clean run.
+func (r Result) Summary() string {
+	var lines []string
+	add := func(name string, s StepResult) {
+		if s.Outcome == Done || s.Outcome == Skipped && s.Error == "" {
+			return
+		}
+		line := name + ": " + string(s.Outcome)
+		if s.Error != "" {
+			line += ": " + s.Error
+		}
+		lines = append(lines, line)
+	}
+	for name, s := range r.Nodes {
+		add(name, s)
+	}
+	for group, s := range r.Cut {
+		add("outlets of "+group, s)
+	}
+	sort.Strings(lines)
+	return strings.Join(lines, "\n")
+}
+
 type execution struct {
 	*Runner
 	plan       Plan
