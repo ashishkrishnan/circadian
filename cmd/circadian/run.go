@@ -21,6 +21,7 @@ import (
 	"circadian/internal/model"
 	"circadian/internal/notify"
 	"circadian/internal/probe"
+	"circadian/internal/sense"
 	"circadian/internal/sequencer"
 	"circadian/internal/sshx"
 )
@@ -46,7 +47,7 @@ func realRegistry() adapter.Registry {
 			jetkvm.Name:      jetkvm.Adapter{},
 			sparkplug.Name:   sparkplug.Adapter{},
 		},
-		Outlets: map[string]adapter.OutletCutter{},
+		Outlets: map[string]adapter.OutletCutter{"nut": sense.NUTCutter{}},
 		Prober:  probe.Prober{SSH: ssh},
 	}
 }

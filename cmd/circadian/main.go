@@ -34,6 +34,11 @@ Usage:
       run the restore sequence
   circadian resume [-f circadian.yml] [-abandon]
       continue a run that was interrupted
+  circadian sense [-f circadian.yml] [-once]
+      watch the power groups and run the sequences when the power fails
+      and returns; with -once, print their state and exit
+  circadian facts [-f circadian.yml]
+      report what the UPSes and nodes say about themselves
   circadian version
       print the version
 `
@@ -71,6 +76,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return restore(ctx, args[1:], stdout, stderr)
 	case "resume":
 		return resume(ctx, args[1:], stdout, stderr)
+	case "sense":
+		return senseCommand(ctx, args[1:], stdout, stderr)
+	case "facts":
+		return facts(ctx, args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "circadian: unknown command %q\n\n%s", args[0], usage)
 		return 2
