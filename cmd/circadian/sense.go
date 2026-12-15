@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"circadian/internal/engine"
 	"circadian/internal/sense"
 	"circadian/internal/sequencer"
 	"circadian/internal/trigger"
@@ -66,36 +67,12 @@ func senseCommand(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		res, _, err := s.runner.Resume(ctx)
 		s.finish(res, err)
 	}
-	d.PendingRestore = pendingRestore(s.runner.Journal.Records())
+	d.PendingRestore = engine.PendingRestore(s.runner.Journal.Records())
 	if d.PendingRestore {
 		d.Log("the last run was a power shutdown; waiting for mains to restore")
 	}
 	_ = d.Run(ctx)
 	return 0
-}
-
-func pendingRestore(records []sequencer.Record) bool {
-	type run struct {
-		plan   sequencer.Plan
-		reason string
-	}
-	started := map[string]run{}
-	pending := false
-	for _, rec := range records {
-		switch rec.Event {
-		case sequencer.EventRunStart:
-			if rec.Plan != nil {
-				started[rec.Run] = run{*rec.Plan, rec.Reason}
-			}
-		case sequencer.EventRunEnd:
-			r, ok := started[rec.Run]
-			if !ok || r.plan.Drill {
-				continue
-			}
-			pending = r.plan.Kind == sequencer.Shutdown && strings.HasPrefix(r.reason, "power: ")
-		}
-	}
-	return pending
 }
 
 func senseOnce(ctx context.Context, d *trigger.Daemon, stdout io.Writer) int {
