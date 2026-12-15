@@ -291,14 +291,16 @@ func TestRestoreWaitsForANodeWithNoWakeMethod(t *testing.T) {
 	nas.Wake = nil
 	g.model.Nodes["nas"] = nas
 	g.lab.Set("nas", adapter.Down)
-	go func() {
-		time.Sleep(5 * time.Millisecond)
-		g.lab.Set("nas", adapter.Up)
-	}()
+	g.runner.Options.Observe = func(rec Record) {
+		if rec.Node == "nas" && rec.Outcome == Started {
+			time.AfterFunc(5*time.Millisecond, func() { g.lab.Set("nas", adapter.Up) })
+		}
+	}
 	res := g.run(t, Restore, BuildOptions{})
 	if got := res.Nodes["nas"]; got.Outcome != Done || got.Method != "" || len(g.lab.Calls()) != 0 {
 		t.Errorf("nas = %+v calls = %v", got, g.lab.Calls())
 	}
+	g.runner.Options.Observe = nil
 
 	g.lab.Set("nas", adapter.Down)
 	res = g.run(t, Restore, BuildOptions{})
@@ -573,5 +575,34 @@ func TestCancelledRunEndsPromptlyAndFails(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the run did not end")
+	}
+}
+
+func TestRunsStartedInTheSameSecondGetDifferentIDs(t *testing.T) {
+	m := exampleModel(t)
+	lab := fake.NewLab(m, adapter.Up)
+	j, err := OpenJournal(filepath.Join(t.TempDir(), "journal.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	r := &Runner{Model: m, Adapters: lab.Registry([]string{"sshdocker", "truenas"}, []string{"autopoweron"}, nil), Journal: j,
+		Options: Options{Now: func() time.Time { return at }, PollInterval: time.Millisecond}}
+	plan, err := Build(m, Shutdown, BuildOptions{Only: []string{"gpu-box"}, Drill: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for i := 0; i < 3; i++ {
+		res, err := r.Run(context.Background(), plan, "drill")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, res.Run)
+	}
+	want := []string{"20260101T120000Z-shutdown", "20260101T120000Z-shutdown.2", "20260101T120000Z-shutdown.3"}
+	if !reflect.DeepEqual(ids, want) {
+		t.Errorf("ids = %v", ids)
 	}
 }

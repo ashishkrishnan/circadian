@@ -63,9 +63,24 @@ type Runner struct {
 // record the run; failures of nodes are in the result.
 func (r *Runner) Run(ctx context.Context, plan Plan, reason string) (Result, error) {
 	e := r.execution(plan)
-	e.result.Run = e.now().UTC().Format("20060102T150405Z") + "-" + string(plan.Kind)
+	e.result.Run = r.newRunID(e.now().UTC().Format("20060102T150405Z") + "-" + string(plan.Kind))
 	e.emit(Record{Event: EventRunStart, Reason: reason, Plan: &plan})
 	return e.run(ctx, true)
+}
+
+func (r *Runner) newRunID(base string) string {
+	if r.Journal == nil {
+		return base
+	}
+	taken := map[string]bool{}
+	for _, rec := range r.Journal.Records() {
+		taken[rec.Run] = true
+	}
+	id := base
+	for n := 2; taken[id]; n++ {
+		id = fmt.Sprintf("%s.%d", base, n)
+	}
+	return id
 }
 
 // Resume continues the run that the journal shows as started and not
