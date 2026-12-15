@@ -141,7 +141,8 @@ func (b *bench) ended() []string {
 	var out []string
 	for _, rec := range b.engine.Records() {
 		if rec.Event == sequencer.EventRunEnd {
-			out = append(out, rec.Run[strings.LastIndex(rec.Run, "-")+1:]+" "+string(rec.Outcome)+" "+rec.Error)
+			kind, _, _ := strings.Cut(rec.Run[strings.LastIndex(rec.Run, "-")+1:], ".")
+			out = append(out, kind+" "+string(rec.Outcome)+" "+rec.Error)
 		}
 	}
 	return out

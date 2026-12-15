@@ -393,7 +393,7 @@ func (e *Engine) execute(ctx context.Context, req Request) bool {
 	return down && up
 }
 
-func (e *Engine) runner(m *model.Model, power bool) *sequencer.Runner {
+func (e *Engine) runner(m *model.Model, power bool, kind sequencer.Kind) *sequencer.Runner {
 	r := &sequencer.Runner{Model: m, Adapters: e.cfg.Registry(), Journal: e.journal, Options: e.cfg.Options}
 	r.Options.CutWithFailures = power
 	r.Options.Observe = func(rec sequencer.Record) {
@@ -406,7 +406,7 @@ func (e *Engine) runner(m *model.Model, power bool) *sequencer.Runner {
 		}
 		if rec.Event == sequencer.EventNode && (rec.Outcome == sequencer.Done || rec.Outcome == sequencer.Skipped) {
 			e.mu.Lock()
-			if rec.Run != "" && strings.HasSuffix(rec.Run, "-"+string(sequencer.Shutdown)) {
+			if kind == sequencer.Shutdown {
 				e.nodes[rec.Node] = NodeState{State: adapter.Down, At: rec.Time}
 			} else {
 				e.nodes[rec.Node] = NodeState{State: adapter.Up, At: rec.Time}
@@ -429,7 +429,7 @@ func (e *Engine) sequence(ctx context.Context, kind sequencer.Kind, drill bool, 
 		return false
 	}
 	e.notify(ctx, m, notify.Event{Kind: string(kind), Phase: notify.Start, Drill: drill, Reason: req.Reason})
-	res, err := e.runner(m, isPower(req.Reason)).Run(ctx, plan, req.Reason)
+	res, err := e.runner(m, isPower(req.Reason), kind).Run(ctx, plan, req.Reason)
 	return e.finish(ctx, m, res, req.Reason, err)
 }
 
@@ -472,7 +472,7 @@ func (e *Engine) Run(ctx context.Context) error {
 		req := Request{Kind: string(u.Plan.Kind), Reason: u.Reason, Actor: "circadian"}
 		if runCtx, done, err := e.claim(req, false); err == nil {
 			m := e.Model()
-			res, _, err := e.runner(m, isPower(u.Reason)).Resume(runCtx)
+			res, _, err := e.runner(m, isPower(u.Reason), u.Plan.Kind).Resume(runCtx)
 			e.finish(runCtx, m, res, u.Reason, err)
 			done()
 		}
@@ -654,7 +654,7 @@ func (e *Engine) Save(data []byte, actor, message string) (SaveResult, error) {
 // SaveModel saves a model given as plain data in the shape of the file,
 // rewriting only the parts of the file that changed.
 func (e *Engine) SaveModel(doc any, actor, message string) (SaveResult, error) {
-	encoded, err := yaml.Marshal(doc)
+	encoded, err := yaml.Marshal(Plain(doc))
 	if err != nil {
 		return SaveResult{}, err
 	}
@@ -711,4 +711,28 @@ func (e *Engine) commit(actor, message string) (bool, string) {
 		return false, out
 	}
 	return true, ""
+}
+
+// Plain prepares data decoded from JSON to be written as a model: numbers
+// with no fraction become integers, as they are in a model file.
+func Plain(v any) any {
+	switch v := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for key, item := range v {
+			out[key] = Plain(item)
+		}
+		return out
+	case []any:
+		out := make([]any, len(v))
+		for i, item := range v {
+			out[i] = Plain(item)
+		}
+		return out
+	case float64:
+		if v == float64(int64(v)) {
+			return int64(v)
+		}
+	}
+	return v
 }
