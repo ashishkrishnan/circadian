@@ -36,10 +36,10 @@ const (
 // Line is 1-based and 0 when unknown. Path looks like
 // nodes.gpu-box.depends_on[1].
 type Problem struct {
-	Severity Severity
-	Line     int
-	Path     string
-	Message  string
+	Severity Severity `json:"severity"`
+	Line     int      `json:"line,omitempty"`
+	Path     string   `json:"path,omitempty"`
+	Message  string   `json:"message"`
 }
 
 // Error makes a Problem usable as an error.
