@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -240,4 +242,12 @@ func TestRoles(t *testing.T) {
 	if !Admin.Allows(Viewer) || !Operator.Allows(Operator) || Viewer.Allows(Operator) || Role("root").Allows(Viewer) || Admin.Allows("") {
 		t.Error("role order is wrong")
 	}
+}
+
+func sha256Base64(s string) string {
+	if s == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(s))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
