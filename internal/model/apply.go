@@ -77,6 +77,7 @@ func patch(data []byte, have, want *Model) ([]byte, error) {
 		set("$.sequence.restore", hr, wr)
 	}
 	set("$.notify", have.Notify, want.Notify)
+	set("$.observe", have.Observe, want.Observe)
 	return data, err
 }
 

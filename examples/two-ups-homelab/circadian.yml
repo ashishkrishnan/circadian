@@ -37,6 +37,9 @@ nodes:
     address: 192.0.2.18
     power_group: ups-servers
     shutdown: {adapter: sshdocker, docker_stop_timeout: 120}
+    # Measured power, when Prometheus has it; watts is used when it does not.
+    watts: 220
+    watts_query: sum(node_hwmon_power_average_watt{instance="gpu-box"})
     # Wake methods are tried in order until the node is ready.
     wake:
       - {adapter: autopoweron}
@@ -76,6 +79,7 @@ nodes:
     address: 192.0.2.80
     power_group: ups-servers
     shutdown: {adapter: truenas, api_key: "env://TRUENAS_API_KEY"}
+    watts: 65
     wake:
       - {adapter: autopoweron}
     ready:
@@ -105,3 +109,9 @@ sequence:
 notify:
   - {adapter: slack, webhook: "env://SLACK_WEBHOOK"}
   - {adapter: alertmanager, url: "http://192.0.2.4:9093"}
+
+# Where measured power comes from, and what a kilowatt-hour costs.
+observe:
+  prometheus: http://192.0.2.4:9090
+  price_per_kwh: 0.27
+  currency: GBP

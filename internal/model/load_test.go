@@ -84,6 +84,7 @@ func TestProblems(t *testing.T) {
 		{"restore before dependency", "order: from_depends_on", "order: [[app], [nas]]", 18, "sequence.restore.order[0][0]", "later tier"},
 		{"cut without a capable group", "{can_cut_outlets: true}", "{}", 16, "sequence.shutdown.then", "can_cut_outlets"},
 		{"unknown trigger group", "    order:\n      - [app]", "    trigger: {group: nope, event: onbatt}\n    order:\n      - [app]", 13, "sequence.shutdown.trigger.group", `"nope"`},
+		{"query without prometheus", "address: 192.0.2.10", "address: 192.0.2.10\n    watts_query: up", 6, "nodes.app.watts_query", "observe.prometheus"},
 		{"unknown controller group", "sequence:", "controller: {power_group: nope}\nsequence:", 11, "controller.power_group", `"nope"`},
 		{"timer follows nothing", "{can_cut_outlets: true}", "{can_cut_outlets: true, sense: {adapter: timer, follows: nope, runtime_min: 5}}", 2, "power_groups.ups.sense.follows", `"nope"`},
 		{"timer follows itself", "{can_cut_outlets: true}", "{can_cut_outlets: true, sense: {adapter: timer, follows: ups, runtime_min: 5}}", 2, "power_groups.ups.sense.follows", "itself"},

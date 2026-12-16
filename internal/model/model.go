@@ -50,6 +50,8 @@ type Node struct {
 	Wake       []Adapter        `yaml:"wake,omitempty"`
 	Ready      []map[string]any `yaml:"ready,omitempty"`
 	DependsOn  []string         `yaml:"depends_on,omitempty"`
+	Watts      float64          `yaml:"watts,omitempty"`
+	WattsQuery string           `yaml:"watts_query,omitempty"`
 }
 
 // Trigger starts the shutdown sequence from a power-group event.
@@ -117,6 +119,15 @@ type Controller struct {
 	SelfHalt   bool   `yaml:"self_halt,omitempty"`
 }
 
+// Observe says where measured power comes from and what energy costs. A
+// node's watts_query is a PromQL expression answered by Prometheus; a
+// node's watts is the figure used when nothing is measured.
+type Observe struct {
+	Prometheus  string  `yaml:"prometheus,omitempty"`
+	PricePerKWh float64 `yaml:"price_per_kwh,omitempty"`
+	Currency    string  `yaml:"currency,omitempty"`
+}
+
 // Model is a whole circadian.yml.
 type Model struct {
 	PowerGroups map[string]PowerGroup `yaml:"power_groups"`
@@ -125,4 +136,5 @@ type Model struct {
 	Controller  *Controller           `yaml:"controller,omitempty"`
 	Sequence    Sequence              `yaml:"sequence"`
 	Notify      []Adapter             `yaml:"notify,omitempty"`
+	Observe     *Observe              `yaml:"observe,omitempty"`
 }

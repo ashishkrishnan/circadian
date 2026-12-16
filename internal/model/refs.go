@@ -38,6 +38,11 @@ func checkReferences(root ast.Node, m *Model) []Problem {
 
 	c.cycles()
 
+	for _, name := range sortedKeys(m.Nodes) {
+		if m.Nodes[name].WattsQuery != "" && (m.Observe == nil || m.Observe.Prometheus == "") {
+			c.errorf([]string{"nodes", name, "watts_query"}, "a query needs observe.prometheus to say where to ask")
+		}
+	}
 	if ctl := m.Controller; ctl != nil {
 		if _, ok := m.PowerGroups[ctl.PowerGroup]; !ok {
 			c.errorf([]string{"controller", "power_group"}, "power group %q is not defined", ctl.PowerGroup)

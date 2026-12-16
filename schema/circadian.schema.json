@@ -37,6 +37,16 @@
     "notify": {
       "type": "array",
       "items": {"$ref": "#/$defs/adapter"}
+    },
+    "observe": {
+      "description": "Where measured power comes from and what energy costs.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "prometheus": {"type": "string", "pattern": "^https?://"},
+        "price_per_kwh": {"type": "number", "minimum": 0},
+        "currency": {"type": "string", "maxLength": 8}
+      }
     }
   },
   "$defs": {
@@ -81,7 +91,9 @@
           "type": "array",
           "uniqueItems": true,
           "items": {"$ref": "#/$defs/name"}
-        }
+        },
+        "watts": {"type": "number", "minimum": 0},
+        "watts_query": {"type": "string", "minLength": 1}
       }
     },
     "ready_check": {
