@@ -79,12 +79,14 @@ type GroupState struct {
 }
 
 // Snapshot is the state of the engine at one moment. Model is the model
-// file as plain data, in the shape of the file.
+// file as plain data, in the shape of the file. Sensing says why the
+// power groups are not being watched, when they are not.
 type Snapshot struct {
 	Source   string                `json:"source"`
 	Model    any                   `json:"model"`
 	Problems []model.Problem       `json:"problems"`
 	Valid    bool                  `json:"valid"`
+	Sensing  string                `json:"sensing_error,omitempty"`
 	Phase    trigger.Phase         `json:"phase"`
 	Groups   map[string]GroupState `json:"groups"`
 	Nodes    map[string]NodeState  `json:"nodes"`
@@ -135,6 +137,7 @@ type Engine struct {
 	runDone   chan struct{}
 	subs      map[chan Event]bool
 	logs      []LogLine
+	senseErr  string
 }
 
 // Open loads the model and opens the journal. A model file with errors
@@ -221,6 +224,7 @@ func (e *Engine) Snapshot() Snapshot {
 		Groups:   map[string]GroupState{},
 		Nodes:    map[string]NodeState{},
 	}
+	s.Sensing = e.senseErr
 	_ = yaml.Unmarshal(e.source, &s.Model)
 	if e.daemon != nil {
 		s.Phase = e.daemon.Phase()
@@ -516,8 +520,15 @@ func (e *Engine) newDaemon(m *model.Model) *trigger.Daemon {
 		return nil
 	}
 	sensors, timers, err := sense.Build(m)
+	e.mu.Lock()
+	e.senseErr = ""
+	if err != nil {
+		e.senseErr = err.Error()
+	}
+	e.mu.Unlock()
 	if err != nil {
 		e.logf("sensing is off: %v", err)
+		e.publish(Event{})
 		return nil
 	}
 	return &trigger.Daemon{

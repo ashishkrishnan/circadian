@@ -372,3 +372,24 @@ func TestAFileChangedOnDiskIsLoaded(t *testing.T) {
 	}
 	b.wait("the new file", func() bool { return b.engine.Model().Sequence.Restore.SettleSec == 7 })
 }
+
+func TestAMissingSecretTurnsSensingOffAndSaysSo(t *testing.T) {
+	b := newBench(t)
+	if err := os.Unsetenv("NUT_PASSWORD"); err != nil {
+		t.Fatal(err)
+	}
+	b.run()
+	b.wait("the reason", func() bool { return strings.Contains(b.engine.Snapshot().Sensing, "NUT_PASSWORD is not set") })
+	if got := b.engine.Snapshot().Groups; len(got) != 0 {
+		t.Errorf("groups = %v", got)
+	}
+	t.Setenv("NUT_PASSWORD", "example")
+	source := b.engine.Snapshot().Source
+	if _, err := b.engine.Save([]byte(strings.Replace(source, "settle_sec: 120", "settle_sec: 60", 1)), "ada", ""); err != nil {
+		t.Fatal(err)
+	}
+	b.wait("sensing to start", func() bool {
+		s := b.engine.Snapshot()
+		return s.Sensing == "" && s.Groups["ups-servers"].Mains == "online"
+	})
+}
