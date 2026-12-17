@@ -39,6 +39,11 @@ Usage:
       and returns; with -once, print their state and exit
   circadian facts [-f circadian.yml]
       report what the UPSes and nodes say about themselves
+  circadian discover [-f circadian.yml] <network>
+      scan a network such as 192.0.2.0/24 and say what could be added
+  circadian serve [-f circadian.yml] [-listen :8790]
+      the web interface, with the same watching as sense; see -h for
+      single sign-on, trusted-header and TLS options
   circadian version
       print the version
 `
@@ -80,6 +85,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return senseCommand(ctx, args[1:], stdout, stderr)
 	case "facts":
 		return facts(ctx, args[1:], stdout, stderr)
+	case "discover":
+		return discoverCommand(ctx, args[1:], stdout, stderr)
+	case "serve":
+		return serve(ctx, args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "circadian: unknown command %q\n\n%s", args[0], usage)
 		return 2
