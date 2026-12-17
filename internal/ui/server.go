@@ -83,6 +83,7 @@ func (s *Server) Handler() http.Handler {
 
 	api("GET /api/state", Viewer, func(*http.Request, Identity) (any, error) { return s.Engine.Snapshot(), nil })
 	api("GET /api/schema", Viewer, func(*http.Request, Identity) (any, error) { return json.RawMessage(schema.JSON), nil })
+	api("GET /api/adapters", Viewer, func(*http.Request, Identity) (any, error) { return Catalogue, nil })
 	api("GET /api/logs", Viewer, func(*http.Request, Identity) (any, error) { return s.Engine.Logs(), nil })
 	api("GET /api/plan", Viewer, s.plan)
 	api("GET /api/runs", Viewer, func(*http.Request, Identity) (any, error) { return Runs(s.Engine.Records()), nil })
