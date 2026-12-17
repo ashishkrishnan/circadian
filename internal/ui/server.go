@@ -2,6 +2,7 @@
 package ui
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,8 +17,10 @@ import (
 	"github.com/goccy/go-yaml"
 
 	"circadian/internal/adapter"
+	"circadian/internal/discover"
 	"circadian/internal/engine"
 	"circadian/internal/model"
+	"circadian/internal/power"
 	"circadian/internal/sense"
 	"circadian/internal/sequencer"
 	"circadian/schema"
@@ -33,6 +36,10 @@ type Server struct {
 	Assets        fs.FS
 	MetricsPublic bool
 	Version       string
+	// Scan finds machines on a network; discover.Scan is used if nil.
+	Scan func(ctx context.Context, network string, m *model.Model) ([]discover.Candidate, error)
+	// Power builds the power report; the zero Reporter is used if nil.
+	Power func(ctx context.Context, m *model.Model) power.Report
 }
 
 type apiError struct {
@@ -90,6 +97,8 @@ func (s *Server) Handler() http.Handler {
 	api("GET /api/tokens", Admin, func(*http.Request, Identity) (any, error) { return s.Auth.Tokens(), nil })
 	api("POST /api/tokens", Admin, s.newToken)
 	api("DELETE /api/tokens/{id}", Admin, s.deleteToken)
+	api("GET /api/power", Viewer, s.power)
+	api("POST /api/discover", Admin, s.discover)
 	api("GET /api/audit", Admin, func(*http.Request, Identity) (any, error) { return s.Auth.AuditLog(500), nil })
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
@@ -465,6 +474,41 @@ func (s *Server) deleteToken(r *http.Request, id Identity) (any, error) {
 	}
 	s.audit(r, id, "token.delete", r.PathValue("id"))
 	return map[string]bool{"ok": true}, nil
+}
+
+func (s *Server) power(r *http.Request, _ Identity) (any, error) {
+	m := s.Engine.Model()
+	if m == nil {
+		return nil, engine.ErrNoModel
+	}
+	if s.Power != nil {
+		return s.Power(r.Context(), m), nil
+	}
+	return power.Reporter{}.Report(r.Context(), m), nil
+}
+
+func (s *Server) discover(r *http.Request, id Identity) (any, error) {
+	var req struct {
+		Network string `json:"network"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		return nil, err
+	}
+	scan := s.Scan
+	if scan == nil {
+		scan = func(ctx context.Context, network string, m *model.Model) ([]discover.Candidate, error) {
+			return discover.Scan(ctx, network, m, discover.Options{})
+		}
+	}
+	s.audit(r, id, "discover", req.Network)
+	found, err := scan(r.Context(), req.Network, s.Engine.Model())
+	if err != nil {
+		return nil, fail(http.StatusBadRequest, "%v", err)
+	}
+	if found == nil {
+		found = []discover.Candidate{}
+	}
+	return map[string]any{"candidates": found}, nil
 }
 
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {

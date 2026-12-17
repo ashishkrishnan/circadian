@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -19,9 +20,11 @@ import (
 
 	"circadian/internal/adapter"
 	"circadian/internal/adapter/fake"
+	"circadian/internal/discover"
 	"circadian/internal/engine"
 	"circadian/internal/model"
 	"circadian/internal/notify"
+	"circadian/internal/power"
 	"circadian/internal/sequencer"
 )
 
@@ -570,5 +573,40 @@ func TestSingleSignOnRefusals(t *testing.T) {
 	s.server.OIDC = nil
 	if resp, _ := http.Get(s.url + "/auth/oidc/login"); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("sign-on while off = %d", resp.StatusCode)
+	}
+}
+
+func TestPowerAndDiscovery(t *testing.T) {
+	s := newSite(t)
+	admin := s.admin()
+	viewer := s.as(admin, "vera", Viewer)
+	s.server.Power = func(_ context.Context, m *model.Model) power.Report {
+		return power.Report{Nodes: map[string]power.Draw{"nas": {Watts: m.Nodes["nas"].Watts, Source: power.Modelled}}}
+	}
+	var scanned string
+	s.server.Scan = func(_ context.Context, network string, _ *model.Model) ([]discover.Candidate, error) {
+		scanned = network
+		if network == "bad" {
+			return nil, errors.New("not a network")
+		}
+		return []discover.Candidate{{Address: "192.0.2.50", Kind: "linux", As: "node"}}, nil
+	}
+
+	got := viewer.must("GET", "/api/power", nil)
+	if nas := got["nodes"].(map[string]any)["nas"].(map[string]any); nas["watts"] != 65.0 || nas["source"] != "modelled" {
+		t.Errorf("power = %v", got)
+	}
+	if code, _, _ := viewer.do("POST", "/api/discover", map[string]string{"network": "192.0.2.0/24"}); code != http.StatusForbidden || scanned != "" {
+		t.Errorf("viewer scan = %d, scanned %q", code, scanned)
+	}
+	got = admin.must("POST", "/api/discover", map[string]string{"network": "192.0.2.0/24"})
+	if list := got["candidates"].([]any); len(list) != 1 || list[0].(map[string]any)["address"] != "192.0.2.50" || scanned != "192.0.2.0/24" {
+		t.Errorf("discover = %v", got)
+	}
+	if code, _, _ := admin.do("POST", "/api/discover", map[string]string{"network": "bad"}); code != http.StatusBadRequest {
+		t.Errorf("bad network = %d", code)
+	}
+	if e := s.server.Auth.AuditLog(2)[1]; e.Action != "discover" || e.Detail != "192.0.2.0/24" {
+		t.Errorf("audit = %+v", e)
 	}
 }
