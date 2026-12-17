@@ -23,7 +23,23 @@ func TestApply(t *testing.T) {
 			n := m.Nodes["apps-box"]
 			n.Address = "192.0.2.77"
 			m.Nodes["apps-box"] = n
-		}, false, []string{"address: 192.0.2.77", "# The NAS must be up before this node is woken.", "shutdown: {adapter: truenas"}, []string{"192.0.2.19"}},
+		}, false, []string{"address: 192.0.2.77", "# The NAS must be up before this node is woken.", "shutdown: {adapter: truenas",
+			"address: 192.0.2.77\n    power_group: ups-servers\n    shutdown: {adapter: sshdocker}\n    wake:\n      - {adapter: autopoweron}"}, []string{"192.0.2.19"}},
+		{"one option inside a one-line entry", func(m *Model) {
+			m.Nodes["gpu-box"].Shutdown.Options["docker_stop_timeout"] = 90
+			n := m.Nodes["nas"]
+			n.Watts = 70
+			m.Nodes["nas"] = n
+		}, false, []string{"shutdown: {adapter: sshdocker, docker_stop_timeout: 90}", "watts: 70", "- {adapter: wol, mac: \"02:00:00:00:00:18\"}"}, nil},
+		{"a field added to a node", func(m *Model) {
+			n := m.Nodes["core"]
+			n.Watts = 40
+			m.Nodes["core"] = n
+		}, false, []string{"watts: 40", "shutdown: {adapter: truenas"}, nil},
+		{"a group option", func(m *Model) {
+			m.PowerGroups["ups-servers"].Sense.Options["poll_sec"] = 2
+			m.Devices["router"].Options["address"] = "192.0.2.254"
+		}, false, []string{"poll_sec: 2", "router: {adapter: ping, address: 192.0.2.254, role: network}", "kvm-gpu: {adapter: jetkvm, address: 192.0.2.22"}, nil},
 		{"tiers", func(m *Model) {
 			m.Sequence.Shutdown.Order = [][]string{{"gpu-box"}, {"apps-box"}, {"core"}, {"nas"}}
 		}, false, []string{"      - [gpu-box]\n      - [apps-box]\n      - [core]\n      - [nas]\n", "# Tiers run in order"}, nil},

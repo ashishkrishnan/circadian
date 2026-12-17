@@ -87,8 +87,34 @@ func patchMap[V any](set func(path string, old, new any), path string, have, wan
 		return
 	}
 	for _, name := range keys(want) {
-		set(path+"."+name, have[name], want[name])
+		patchFields(set, path+"."+name, plain(have[name]), plain(want[name]))
 	}
+}
+
+// patchFields descends into maps that have the same keys on both sides,
+// so that only the values that differ are rewritten.
+func patchFields(set func(path string, old, new any), path string, have, want any) {
+	h, hok := have.(map[string]any)
+	w, wok := want.(map[string]any)
+	if !hok || !wok || !reflect.DeepEqual(keys(h), keys(w)) {
+		set(path, have, want)
+		return
+	}
+	for _, key := range keys(w) {
+		patchFields(set, path+"."+key, h[key], w[key])
+	}
+}
+
+func plain(v any) any {
+	data, err := yaml.Marshal(v)
+	if err != nil {
+		return v
+	}
+	var out any
+	if err := yaml.Unmarshal(data, &out); err != nil {
+		return v
+	}
+	return out
 }
 
 func keys[V any](m map[string]V) []string {
