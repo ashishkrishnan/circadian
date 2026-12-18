@@ -17,6 +17,8 @@ jobs:
         run: go vet ./...
       - name: Test
         run: go test ./...
+      - name: Test the web interface's logic
+        run: node --test web/test/*.test.mjs
       - name: Lint
         run: go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run
       - name: Validate the example
