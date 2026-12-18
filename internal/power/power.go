@@ -124,7 +124,7 @@ func (r Reporter) node(ctx context.Context, base string, node model.Node) Draw {
 }
 
 func (r Reporter) query(ctx context.Context, base, expr string) (float64, error) {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	target := strings.TrimRight(base, "/") + "/api/v1/query?" + url.Values{"query": {expr}}.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
