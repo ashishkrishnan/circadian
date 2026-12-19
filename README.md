@@ -9,9 +9,11 @@ Raspberry Pi or any small Linux box that stays powered through the outage,
 and it comes with a web UI to discover what is on your network, drag the
 sequence into shape, run drills, and watch power, energy and cost.
 
-> Status: **planning**. Nothing runs yet.
+> Status: **early**. The engine, the adapters listed below and the web UI
+> work against pretend hardware in the tests. It has not yet been proven on
+> a real lab: start with `plan`, then a drill of one node.
 
-## What it will do
+## What it does
 
 ```
 power group "ups-servers" reports ON BATTERY
@@ -47,17 +49,46 @@ mains returns → UPS restores outlets → machines with "power on after AC loss
 - **Lite edition** for tiny hardware: a UI-less build for Pi Zero and
   OpenWrt, and an ESP32 firmware that runs a frozen sequence.
 
-## Quickstart (target experience)
+## Quickstart
 
 ```sh
-docker compose up -d          # on the box that stays powered
-open http://<that-box>:8790   # create the admin, or sign in with your SSO
-# Discover → accept the hosts, UPSes, KVMs and plugs it found
-# Drag the shutdown and restore order → Drill one node → done
+go build -o circadian ./cmd/circadian       # on the box that stays powered
+cp examples/two-ups-homelab/circadian.yml .   # a starting point; edit it, or use the UI
+./circadian validate                       # check the file
+./circadian facts                          # what the UPSes and nodes say about themselves
+./circadian plan shutdown                  # what a run would do, without doing it
+./circadian drill -only <node>             # prove it on one node; never cuts outlets
+./circadian serve                          # web UI on :8790, and the power watch
 ```
 
-CLI users: `circadian init` writes a starter `circadian.yml`, `circadian plan`
-shows what a run would do, `circadian drill --only <node>` proves it.
+The first visit to the web UI creates the admin account. From there you can
+edit every part of the configuration, scan the network for machines to add,
+drag the shutdown order into shape, run drills and watch them live.
+
+| command | what it does |
+|---|---|
+| `validate` | check `circadian.yml` |
+| `plan shutdown\|restore\|drill` | print a run without acting |
+| `drill`, `shutdown -reason …`, `restore` | run a sequence; `-only a,b` limits it |
+| `resume` | continue a run cut short by a crash, or `-abandon` it |
+| `sense` | watch the power groups and run the sequences by themselves, without the UI |
+| `serve` | `sense` plus the web UI and API; see `serve -h` for SSO, proxy and TLS options |
+| `facts` | UPS driver, status and outlet-cut support; node state, MAC and wake-on-LAN |
+| `discover <network>` | scan a network and say what could be added |
+
+Secrets never go in the file. Write `env://NAME` or `file://path` where a
+secret is needed and keep the value on the controller.
+
+### What is supported today
+
+- **Shutdown**: `sshdocker`, `sshsystemd`, `truenas`, `sparkplug`.
+- **Wake**: `autopoweron`, `wol`, `jetkvm`, `sparkplug`.
+- **Sense**: `nut` (in-tree client), `mqtt` (rules over a JSON state), `timer`.
+- **Outlet cut**: through NUT.
+- **Ready checks**: TCP, HTTP, container health, TrueNAS pools.
+- **Notify**: Slack, Alertmanager silences, healthchecks.
+- **Web UI**: local accounts, OpenID Connect, trusted-header proxies, three
+  roles, API tokens, audit log, `/metrics`.
 
 ## Why the name
 
