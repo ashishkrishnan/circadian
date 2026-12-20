@@ -46,8 +46,9 @@ mains returns → UPS restores outlets → machines with "power on after AC loss
 - **Observability built in.** Live power-group and node state, watts, kWh
   and cost, event timeline, drill history, Prometheus metrics.
 - **Login or SSO**, with viewer / operator / admin roles.
-- **Lite edition** for tiny hardware: a UI-less build for Pi Zero and
-  OpenWrt, and an ESP32 firmware that runs a frozen sequence.
+- **Lite edition** for tiny hardware: `go build -tags lite` leaves the web
+  UI out, for a Pi Zero, an OpenWrt router or FreeBSD. An ESP32 firmware
+  that runs a frozen sequence is planned.
 
 ## Quickstart
 
