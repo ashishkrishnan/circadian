@@ -46,6 +46,27 @@ var Catalogue = map[string][]AdapterInfo{
 		{Name: "sparkplug", About: "Sparkplug: shut down through its API", Options: []OptionInfo{
 			{Key: "device", About: "the Sparkplug device entry", Required: true},
 		}},
+		{Name: "sshcommand", About: "anything with SSH: run one command (Unraid powerdown, Synology poweroff, Windows shutdown /s /t 0)", Options: append([]OptionInfo{
+			{Key: "command", About: "the command that shuts the host down", Required: true},
+			{Key: "before", About: "commands to run first, as a list"},
+		}, sshOptions...)},
+		{Name: "proxmox", About: "Proxmox VE: shut the node down through its API; guests stop in their order", Options: []OptionInfo{
+			{Key: "api_token", About: "user@realm!tokenid=secret; use env://NAME", Required: true, Secret: true},
+			{Key: "node", About: "the node's name in Proxmox, if not its name here"},
+			{Key: "url", About: "API address, if not https://<address>:8006"},
+			{Key: "insecure_tls", About: "true to accept a self-signed certificate"},
+			{Key: "timeout_sec", About: "seconds to wait for the node to go down (600)"},
+		}},
+		{Name: "redfish", About: "a server's management controller (iDRAC, iLO, OpenBMC): graceful shutdown", Options: []OptionInfo{
+			{Key: "device", About: "the redfish device entry", Required: true},
+			{Key: "timeout_sec", About: "seconds to wait for the node to go down (600)"},
+		}},
+		{Name: "ansible", About: "escape hatch: run a playbook", Options: []OptionInfo{
+			{Key: "playbook", About: "path of the playbook", Required: true},
+			{Key: "inventory", About: "inventory file or host list"},
+			{Key: "limit", About: "hosts to limit the run to (the node's name)"},
+			{Key: "extra_vars", About: "variables for the playbook, as a map"},
+		}},
 	},
 	"wake": {
 		{Name: "autopoweron", About: "the BIOS powers the node on when AC returns; just wait", Options: []OptionInfo{
@@ -64,6 +85,22 @@ var Catalogue = map[string][]AdapterInfo{
 		{Name: "sparkplug", About: "power button pressed by a Sparkplug", Options: []OptionInfo{
 			{Key: "device", About: "the Sparkplug device entry", Required: true},
 			{Key: "timeout_sec", About: "seconds to wait before the next method (300)"},
+		}},
+		{Name: "smartplug", About: "cut and restore AC at a smart plug, for a node that powers on when AC returns", Options: []OptionInfo{
+			{Key: "device", About: "the tasmota or shelly device entry", Required: true},
+			{Key: "off_sec", About: "seconds the plug stays off (10)"},
+			{Key: "idle_watts", About: "a metering plug is not cut while drawing more than this (15)"},
+			{Key: "timeout_sec", About: "seconds to wait before the next method (300)"},
+		}},
+		{Name: "redfish", About: "power on through the server's management controller", Options: []OptionInfo{
+			{Key: "device", About: "the redfish device entry", Required: true},
+			{Key: "timeout_sec", About: "seconds to wait before the next method (300)"},
+		}},
+		{Name: "ansible", About: "escape hatch: run a playbook", Options: []OptionInfo{
+			{Key: "playbook", About: "path of the playbook", Required: true},
+			{Key: "inventory", About: "inventory file or host list"},
+			{Key: "limit", About: "hosts to limit the run to (the node's name)"},
+			{Key: "extra_vars", About: "variables for the playbook, as a map"},
 		}},
 	},
 	"sense": {
@@ -103,6 +140,20 @@ var Catalogue = map[string][]AdapterInfo{
 		{Name: "tasmota", About: "Tasmota smart plug", Options: []OptionInfo{
 			{Key: "address", About: "address of the plug", Required: true},
 			{Key: "metering", About: "true if the plug measures power"},
+			{Key: "username", About: "web user, if the plug has one"},
+			{Key: "password", About: "web password; use env://NAME", Secret: true},
+		}},
+		{Name: "shelly", About: "Shelly smart plug or relay (Gen2 and later)", Options: []OptionInfo{
+			{Key: "address", About: "address of the plug", Required: true},
+			{Key: "metering", About: "true if the plug measures power"},
+			{Key: "switch", About: "switch id (0)"},
+		}},
+		{Name: "redfish", About: "a server's management controller (iDRAC, iLO, OpenBMC)", Options: []OptionInfo{
+			{Key: "address", About: "address of the controller", Required: true},
+			{Key: "username", About: "controller user", Required: true},
+			{Key: "password", About: "controller password; use env://NAME", Required: true, Secret: true},
+			{Key: "system", About: "path of the system, if the controller has several"},
+			{Key: "insecure_tls", About: "true to accept a self-signed certificate"},
 		}},
 		{Name: "ping", About: "something the sequence only checks is reachable", Options: []OptionInfo{
 			{Key: "address", About: "address to check", Required: true},

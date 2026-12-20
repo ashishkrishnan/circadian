@@ -10,9 +10,14 @@ import (
 	"strings"
 
 	"circadian/internal/adapter"
+	"circadian/internal/adapters/ansible"
 	"circadian/internal/adapters/autopoweron"
 	"circadian/internal/adapters/jetkvm"
+	"circadian/internal/adapters/proxmox"
+	"circadian/internal/adapters/redfish"
+	"circadian/internal/adapters/smartplug"
 	"circadian/internal/adapters/sparkplug"
+	"circadian/internal/adapters/sshcommand"
 	"circadian/internal/adapters/sshdocker"
 	"circadian/internal/adapters/sshsystemd"
 	"circadian/internal/adapters/truenas"
@@ -39,12 +44,19 @@ func realRegistry() adapter.Registry {
 			sshsystemd.Name: sshsystemd.Adapter{SSH: ssh},
 			truenas.Name:    truenas.Adapter{},
 			sparkplug.Name:  sparkplug.Adapter{},
+			sshcommand.Name: sshcommand.Adapter{SSH: ssh},
+			proxmox.Name:    proxmox.Adapter{},
+			redfish.Name:    redfish.Adapter{},
+			ansible.Name:    ansible.Adapter{},
 		},
 		Wake: map[string]adapter.Waker{
 			autopoweron.Name: autopoweron.Adapter{},
 			wol.Name:         wol.Adapter{},
 			jetkvm.Name:      jetkvm.Adapter{},
 			sparkplug.Name:   sparkplug.Adapter{},
+			smartplug.Name:   smartplug.Adapter{},
+			redfish.Name:     redfish.Adapter{},
+			ansible.Name:     ansible.Adapter{},
 		},
 		Outlets: map[string]adapter.OutletCutter{"nut": sense.NUTCutter{}},
 		Prober:  probe.Prober{SSH: ssh},

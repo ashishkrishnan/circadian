@@ -13,15 +13,26 @@ import (
 	"strings"
 	"time"
 
+	"circadian/internal/adapters/smartplug"
 	"circadian/internal/discover"
 	"circadian/internal/engine"
 	"circadian/internal/model"
+	"circadian/internal/power"
 	"circadian/internal/secret"
 	"circadian/internal/ui"
 	"circadian/web"
 )
 
 var listening = func(net.Addr) {}
+
+func plugWatts(ctx context.Context, name string, dev model.Adapter) (float64, error) {
+	var scrub secret.Scrubber
+	opts, err := scrub.Resolve(dev.Options)
+	if err != nil {
+		return 0, err
+	}
+	return smartplug.Watts(ctx, name, model.Adapter{Adapter: dev.Adapter, Options: opts})
+}
 
 func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
@@ -108,6 +119,9 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 	server := &ui.Server{
 		Engine: eng, Auth: auth, OIDC: oidc, Assets: web.FS(), MetricsPublic: *metricsPublic, Version: version,
+		Power: func(ctx context.Context, m *model.Model) power.Report {
+			return power.Reporter{Plug: plugWatts}.Report(ctx, m)
+		},
 		Scan: func(ctx context.Context, network string, m *model.Model) ([]discover.Candidate, error) {
 			return discover.Scan(ctx, network, m, discover.Options{MAC: arpLookup})
 		},

@@ -81,8 +81,12 @@ secret is needed and keep the value on the controller.
 
 ### What is supported today
 
-- **Shutdown**: `sshdocker`, `sshsystemd`, `truenas`, `sparkplug`.
-- **Wake**: `autopoweron`, `wol`, `jetkvm`, `sparkplug`.
+- **Shutdown**: `sshdocker`, `sshsystemd`, `truenas`, `proxmox`, `redfish`,
+  `sparkplug`, `sshcommand` (one command over SSH: Unraid, Synology,
+  Windows, BSD), `ansible` (a playbook, as the escape hatch).
+- **Wake**: `autopoweron`, `wol`, `jetkvm`, `sparkplug`, `smartplug`
+  (Tasmota or Shelly; never cuts a plug that is drawing power), `redfish`,
+  `ansible`.
 - **Sense**: `nut` (in-tree client), `mqtt` (rules over a JSON state), `timer`.
 - **Outlet cut**: through NUT.
 - **Ready checks**: TCP, HTTP, container health, TrueNAS pools.
