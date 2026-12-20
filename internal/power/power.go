@@ -44,9 +44,12 @@ type Report struct {
 	Price    float64         `json:"price_per_kwh,omitempty"`
 }
 
-// Reporter builds reports. Client may be nil.
+// Reporter builds reports. Client may be nil. Plug reads the power of a
+// metering smart plug; with it, a node woken through such a plug is
+// measured there when Prometheus has no figure for it.
 type Reporter struct {
 	Client *http.Client
+	Plug   func(ctx context.Context, name string, dev model.Adapter) (float64, error)
 }
 
 // Report asks Prometheus for the nodes that have a query and uses the
@@ -64,6 +67,11 @@ func (r Reporter) Report(ctx context.Context, m *model.Model) Report {
 		go func() {
 			defer wg.Done()
 			d := r.node(ctx, base, node)
+			if d.Source != Measured {
+				if watts, ok := r.plug(ctx, m, node); ok {
+					d = Draw{Watts: watts, Source: Measured, KWhDay: watts * 24 / 1000}
+				}
+			}
 			d.CostDay = d.KWhDay * rep.Price
 			mu.Lock()
 			rep.Nodes[name] = d
@@ -101,6 +109,26 @@ func (r Reporter) Report(ctx context.Context, m *model.Model) Report {
 	}
 	delete(rep.Groups, "")
 	return rep
+}
+
+func (r Reporter) plug(ctx context.Context, m *model.Model, node model.Node) (float64, bool) {
+	if r.Plug == nil {
+		return 0, false
+	}
+	for _, w := range node.Wake {
+		name, _ := w.Options["device"].(string)
+		dev, ok := m.Devices[name]
+		if w.Adapter != "smartplug" || !ok {
+			continue
+		}
+		if metering, _ := dev.Options["metering"].(bool); !metering {
+			continue
+		}
+		if watts, err := r.Plug(ctx, name, dev); err == nil {
+			return watts, true
+		}
+	}
+	return 0, false
 }
 
 func (r Reporter) node(ctx context.Context, base string, node model.Node) Draw {

@@ -2,6 +2,7 @@ package power
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -113,5 +114,39 @@ func TestReportWithoutPrometheus(t *testing.T) {
 	}
 	if rep := (Reporter{}).Report(context.Background(), &model.Model{}); rep.Total.Source != Unknown {
 		t.Errorf("empty total = %+v", rep.Total)
+	}
+}
+
+func TestAMeteringPlugMeasuresItsNode(t *testing.T) {
+	plugged := model.Node{Watts: 300, Wake: []model.Adapter{
+		{Adapter: "autopoweron"},
+		{Adapter: "smartplug", Options: map[string]any{"device": "plug-a"}},
+	}}
+	m := &model.Model{
+		Nodes: map[string]model.Node{
+			"metered":   plugged,
+			"unmetered": {Watts: 50, Wake: []model.Adapter{{Adapter: "smartplug", Options: map[string]any{"device": "plug-b"}}}},
+			"offline":   {Watts: 20, Wake: []model.Adapter{{Adapter: "smartplug", Options: map[string]any{"device": "plug-c"}}}},
+		},
+		Devices: map[string]model.Adapter{
+			"plug-a": {Adapter: "tasmota", Options: map[string]any{"metering": true}},
+			"plug-b": {Adapter: "tasmota"},
+			"plug-c": {Adapter: "shelly", Options: map[string]any{"metering": true}},
+		},
+	}
+	r := Reporter{Plug: func(_ context.Context, name string, _ model.Adapter) (float64, error) {
+		if name == "plug-c" {
+			return 0, errors.New("unreachable")
+		}
+		return 180, nil
+	}}
+	rep := r.Report(context.Background(), m)
+	if got := rep.Nodes["metered"]; got.Source != Measured || got.Watts != 180 || !near(got.KWhDay, 4.32) {
+		t.Errorf("metered = %+v", got)
+	}
+	for _, name := range []string{"unmetered", "offline"} {
+		if got := rep.Nodes[name]; got.Source != Modelled {
+			t.Errorf("%s = %+v", name, got)
+		}
 	}
 }
