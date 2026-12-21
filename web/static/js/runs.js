@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { h, add, clear, badge, when, duration, button } from './dom.js';
-import { recordLine } from './overview.js';
+import { phases } from './progress.js';
+import { runStage } from './stage.js';
 
 const outcomeKind = { done: 'good', failed: 'bad', blocked: 'bad', started: 'warn', skipped: '' };
 
@@ -59,18 +60,15 @@ function runDetail(main, ctx, id) {
       clear(body);
       if (run) {
         add(body, h('dl', { class: 'facts' },
-          h('dt', null, 'Kind'), h('dd', null, run.kind, ' ', run.drill ? badge('drill') : null),
           h('dt', null, 'Reason'), h('dd', null, run.reason || '—'),
-          h('dt', null, 'Started'), h('dd', null, when(run.started)),
-          h('dt', null, 'Outcome'), h('dd', null, badge(run.ended ? run.outcome : 'unfinished', run.ended ? outcomeKind[run.outcome] : 'warn'), run.error ? ' ' + run.error : ''),
-          run.ended ? [h('dt', null, 'Took'), h('dd', null, duration((new Date(run.ended) - new Date(run.started)) / 1000))] : null),
-        h('h2', null, 'Nodes'),
-        h('div', { class: 'scroll' }, h('table', null,
-          h('thead', null, h('tr', null, ['Node', 'Outcome', 'Method', 'Error'].map((t) => h('th', null, t)))),
-          h('tbody', null, Object.entries(run.nodes).map(([n, s]) => h('tr', null,
-            h('td', null, n), h('td', null, badge(s.outcome, outcomeKind[s.outcome])), h('td', null, s.method || ''), h('td', null, s.error || '')))))));
+          h('dt', null, 'Started'), h('dd', null, when(run.started))));
       }
-      add(body, h('h2', null, 'Journal'), h('div', { class: 'log' }, records.map(recordLine)));
+      const [phase] = phases(records);
+      if (phase) {
+        const stage = runStage();
+        stage.update({ kind: phase.kind, reason: phase.reason, phases: [phase] }, records, new Date());
+        add(body, stage.el);
+      }
     } catch (err) {
       add(clear(body), h('p', { class: 'error' }, err.message));
     }

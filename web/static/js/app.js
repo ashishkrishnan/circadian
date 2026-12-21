@@ -86,6 +86,7 @@ async function boot() {
       ctx.live.push(rec);
       if (ctx.live.length > 2000) ctx.live.splice(0, ctx.live.length - 2000);
       if (current && current.onRecord) current.onRecord(rec);
+      if (rec.event === 'run_end' || (rec.event === 'node' && rec.outcome !== 'started')) scheduleRefresh();
     },
     log: (line) => {
       ctx.logs.push(line);

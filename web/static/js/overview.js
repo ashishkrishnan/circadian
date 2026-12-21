@@ -1,177 +1,343 @@
 import { api } from './api.js';
-import { h, add, clear, badge, button, field, input, dialog, clock, when } from './dom.js';
+import { h, add, clear, button, field, input, dialog, clock } from './dom.js';
+import { icon, battery, ring } from './icons.js';
+import { phases, stories, storyState, activity } from './progress.js';
+import { runStage } from './stage.js';
 
-const mainsText = { online: 'on mains', on_battery: 'on battery', unknown: 'unknown' };
-const mainsKind = { online: 'good', on_battery: 'warn', unknown: '' };
-const stateKind = { up: 'good', down: 'bad', unknown: '' };
+const stateWord = { up: 'Up', down: 'Down', unknown: 'Unknown' };
+const actWord = { stopping: 'Stopping', waking: 'Waking', failed: 'Failed' };
+const mainsWord = { online: 'On mains', on_battery: 'On battery', unknown: 'Unknown' };
 
-export function recordLine(rec) {
-  const detail = () => {
-    let text = rec.outcome || '';
-    if (rec.method && rec.outcome === 'done') text += ' via ' + rec.method;
-    if (rec.error) text += ': ' + rec.error;
-    return text;
-  };
-  const kind = rec.outcome === 'failed' || rec.outcome === 'blocked' ? 'bad' : rec.outcome === 'done' ? 'good' : '';
-  let text;
-  switch (rec.event) {
-    case 'run_start': text = (rec.plan && rec.plan.drill ? 'drill ' : '') + (rec.plan ? rec.plan.kind : 'run') + ' ' + rec.run + (rec.reason ? ' (' + rec.reason + ')' : ''); break;
-    case 'run_resume': text = 'resuming ' + rec.run; break;
-    case 'node': text = '  ' + rec.node.padEnd(14) + detail(); break;
-    case 'note': text = '  ' + rec.node.padEnd(14) + 'note: ' + rec.message; break;
-    case 'cut': text = '  cut the outlets of ' + rec.group + ': ' + detail(); break;
-    case 'run_end': text = 'run ' + rec.outcome + (rec.error ? ': ' + rec.error : ''); break;
-    default: text = rec.event;
-  }
-  return h('div', { class: 'line ' + kind }, h('span', { class: 'time' }, clock(rec.time)), ' ', text);
+function countdown(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 }
 
-export function tierBoard(tiers, label) {
-  if (!tiers || !tiers.length) return h('p', { class: 'muted' }, 'No nodes.');
-  return h('ol', { class: 'tiers' }, tiers.map((tier, i) =>
-    h('li', { class: 'tier' }, h('span', { class: 'tier-name' }, (label || 'Tier') + ' ' + (i + 1)),
-      tier.map((n) => h('span', { class: 'chip' }, n)))));
+// flow renders an order as chips joined by arrows: start, tiers, end.
+export function flow(start, tiers, end) {
+  const parts = [];
+  if (start) parts.push(h('span', { class: 'flow-end' }, start));
+  for (const tier of tiers || []) parts.push(h('span', { class: 'flow-tier' }, tier.map((n) => h('span', { class: 'chip' }, n))));
+  if (end) parts.push(h('span', { class: 'flow-end' }, end));
+  const out = [];
+  parts.forEach((p, i) => {
+    if (i) out.push(icon('arrow', 'flow-arrow'));
+    out.push(p);
+  });
+  return h('div', { class: 'flow' }, out);
 }
 
 export function overviewView(main, ctx) {
-  const banner = h('div');
-  const groups = h('div', { class: 'cards' });
-  const nodes = h('div');
-  const order = h('div', { class: 'two' });
-  const live = h('div', { class: 'log', 'aria-live': 'polite' });
-  const liveBox = h('section', { class: 'panel hidden' }, h('h2', null, 'Run'), live);
+  const hero = h('section', { class: 'hero' });
+  const stageSlot = h('div');
+  const map = h('section', { class: 'map', 'aria-label': 'Power' });
+  const order = h('section', { class: 'order' });
   const logBox = h('div', { class: 'log small' });
-  const actions = h('div', { class: 'actions' });
+  add(main, hero, stageSlot, map, order,
+    h('details', { class: 'events' }, h('summary', null, 'Power events'), logBox));
+
+  let records = [...ctx.live];
   let restorePlan = null;
+  let dismissed = ctx.dismissedRun || '';
+  let stage = null;
+  let mapShape = '';
+  let heroShape = '';
+  let heroParts = {};
+  const tiles = new Map();
+  const lanes = new Map();
+  const seen = new Set(records.map(recKey));
 
-  add(main, banner, actions,
-    h('section', null, h('h2', null, 'Power groups'), groups),
-    liveBox,
-    h('section', null, h('h2', null, 'Nodes'), nodes),
-    h('section', null, h('h2', null, 'Sequence'), order),
-    h('section', null, h('h2', null, 'Power events'), logBox));
-
-  function draw() {
-    const s = ctx.snapshot;
-    const model = s.model || {};
-    clear(banner);
-    if (!s.valid) {
-      add(banner, h('div', { class: 'banner bad' }, 'The model file has errors, so nothing is being watched. ',
-        h('a', { href: '/config', onclick: (e) => {
-          e.preventDefault();
-          ctx.go('/config');
-        } }, 'Fix it in Configure.'),
-        h('ul', null, s.problems.filter((p) => p.severity === 'error').slice(0, 5).map((p) => h('li', null, (p.line ? 'line ' + p.line + ': ' : '') + (p.path ? p.path + ': ' : '') + p.message)))));
-    } else if (s.sensing_error) {
-      add(banner, h('div', { class: 'banner bad' }, h('strong', null, 'The power groups are not being watched, so a power failure would not start the shutdown. '), s.sensing_error));
-    } else if (s.phase === 'grace') {
-      add(banner, h('div', { class: 'banner warn' }, 'Mains has failed. The shutdown starts when the grace period ends, unless mains returns.'));
-    } else if (s.phase === 'down') {
-      add(banner, h('div', { class: 'banner bad' }, 'The lab was shut down for a power failure. It is restored when mains returns.'));
-    }
-
-    clear(actions);
-    if (ctx.can('operator') && s.valid) {
-      const busy = !!s.current;
-      add(actions, 
-        button('Drill…', () => start('drill'), '', { disabled: busy, title: 'Shut down and restore, without cutting outlets' }),
-        button('Restore…', () => start('restore'), '', { disabled: busy }),
-        button('Shut down…', () => start('shutdown'), 'danger', { disabled: busy }));
-      if (busy) add(actions, h('span', { class: 'muted' }, s.current.kind + ' started by ' + s.current.actor + ' at ' + clock(s.current.started)));
-    }
-
-    clear(groups);
-    const groupNames = Object.keys(model.power_groups || {});
-    if (!groupNames.length) add(groups, h('p', { class: 'muted' }, 'No power groups.'));
-    for (const name of groupNames) {
-      const g = s.groups[name] || { mains: 'unknown' };
-      const sense = (model.power_groups[name] || {}).sense;
-      const est = g.estimates || {};
-      const members = Object.entries(model.nodes || {}).filter(([, n]) => n.power_group === name).map(([n]) => n);
-      add(groups, h('div', { class: 'card' },
-        h('h3', null, name),
-        h('p', null, badge(mainsText[g.mains] || g.mains, mainsKind[g.mains]), ' ', g.low ? badge('battery low', 'bad') : null),
-        h('dl', null,
-          h('dt', null, 'Sensor'), h('dd', null, sense ? sense.adapter : 'none'),
-          est.charge_pct ? [h('dt', null, 'Charge'), h('dd', null, est.charge_pct + ' % (estimate)')] : null,
-          est.runtime_sec ? [h('dt', null, 'Runtime'), h('dd', null, Math.round(est.runtime_sec / 60) + ' min (estimate)')] : null,
-          h('dt', null, 'Nodes'), h('dd', null, members.join(', ') || 'none'),
-          g.at && when(g.at) ? [h('dt', null, 'Read'), h('dd', null, clock(g.at))] : null),
-        (g.findings || []).length ? h('ul', { class: 'findings' }, g.findings.map((f) => h('li', null, f))) : null));
-    }
-
-    clear(nodes);
-    const rows = Object.entries(model.nodes || {}).map(([name, n]) => {
-      const st = (s.nodes[name] || {}).state || 'unknown';
-      return h('tr', null,
-        h('td', null, h('strong', null, name)),
-        h('td', null, badge(st, stateKind[st])),
-        h('td', { class: 'mono' }, n.address),
-        h('td', null, n.power_group || ''),
-        h('td', null, n.shutdown ? n.shutdown.adapter : h('span', { class: 'muted' }, 'none')),
-        h('td', null, (n.wake || []).map((w) => w.adapter).join(' → ') || h('span', { class: 'muted' }, 'none: waited for')),
-        h('td', null, (n.depends_on || []).join(', ')));
-    });
-    add(nodes, rows.length ? h('div', { class: 'scroll' }, h('table', null,
-      h('thead', null, h('tr', null, ['Node', 'State', 'Address', 'Power group', 'Shutdown', 'Wake', 'Depends on'].map((t) => h('th', null, t)))),
-      h('tbody', null, rows))) : h('p', { class: 'muted' }, 'No nodes.'));
-
-    const seq = (model.sequence || {});
-    const sd = seq.shutdown || {};
-    const trig = sd.trigger;
-    add(clear(order), 
-      h('div', null, h('h3', null, 'Shutdown'),
-        h('p', { class: 'muted' }, trig
-          ? 'Starts when ' + trig.group + (trig.event === 'onbatt' ? ' has been on battery for ' + (trig.grace_min || 0) + ' min, or its battery is low.' : ' reports a low battery.')
-          : 'No trigger: started by hand only.'),
-        tierBoard(sd.order),
-        sd.then === 'cut_outlets' ? h('p', null, 'Then the UPS outlets are cut.') : null),
-      h('div', null, h('h3', null, 'Restore'),
-        h('p', { class: 'muted' }, 'Starts when mains is back' + ((seq.restore || {}).settle_sec ? ', after ' + seq.restore.settle_sec + ' s to settle.' : '.')),
-        restorePlan ? tierBoard(restorePlan.tiers) : h('p', { class: 'muted' }, s.valid ? 'Loading…' : '')));
-    drawLive();
+  function recKey(r) {
+    return [r.time, r.run, r.event, r.node || r.group || '', r.outcome || '', r.message || ''].join('|');
   }
 
-  function drawLive() {
-    const cur = ctx.snapshot.current;
-    const lastStart = [...ctx.live].reverse().find((r) => r.event === 'run_start' || r.event === 'run_resume');
-    const run = (cur && cur.run) || (lastStart && lastStart.run);
-    if (!run) {
-      liveBox.classList.add('hidden');
+  function merge(list) {
+    let added = false;
+    for (const r of list) {
+      const k = recKey(r);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      records.push(r);
+      added = true;
+    }
+    if (added) records.sort((a, b) => new Date(a.time) - new Date(b.time));
+    return added;
+  }
+
+  function story() {
+    const all = stories(phases(records));
+    const last = all[all.length - 1];
+    if (!last) return null;
+    return last.phases[last.phases.length - 1].run === dismissed ? null : last;
+  }
+
+  function shutdownTier(model, name) {
+    const tiers = ((model.sequence || {}).shutdown || {}).order || [];
+    const i = tiers.findIndex((t) => t.includes(name));
+    return i < 0 ? 0 : i + 1;
+  }
+
+  function drawHero() {
+    const s = ctx.snapshot;
+    const model = s.model || {};
+    const nodes = Object.keys(model.nodes || {});
+    const down = nodes.filter((n) => (s.nodes[n] || {}).state === 'down');
+    const groups = Object.values(s.groups || {});
+    const st = story();
+    const running = s.current || (st && storyState(st).status === 'running');
+    let tone = 'good', glyph = 'check', head = 'All on mains', sub = nodes.length + (nodes.length === 1 ? ' node' : ' nodes');
+    let fix = null, mode = 'idle';
+    if (!s.valid) {
+      tone = 'bad'; glyph = 'alert'; head = 'Configuration has errors'; sub = 'Nothing is being watched';
+      fix = button('Fix', () => ctx.go('/config'), 'primary');
+    } else if (running) {
+      const kind = s.current ? s.current.kind : st.kind;
+      tone = 'busy'; mode = 'run';
+      head = { drill: 'Drill running', shutdown: 'Shutting down', restore: 'Restoring' }[kind] || 'Running';
+      sub = s.current ? 'by ' + s.current.actor : '';
+    } else if (s.phase === 'grace') {
+      tone = 'warn'; mode = 'grace'; head = 'Shutdown in'; sub = 'Mains failed';
+    } else if (s.phase === 'down') {
+      tone = 'bad'; glyph = 'power'; head = 'Lab is down'; sub = 'Restores when mains returns';
+    } else if (s.sensing_error) {
+      tone = 'bad'; glyph = 'alert'; head = 'Not watching power'; sub = s.sensing_error;
+    } else if (groups.some((g) => g.mains === 'on_battery')) {
+      tone = 'warn'; glyph = 'bolt'; head = 'On battery'; sub = '';
+    } else if (!groups.length || groups.some((g) => g.mains === 'unknown')) {
+      tone = 'idle'; glyph = 'alert'; head = 'Power state unknown'; sub = '';
+    }
+    if (mode === 'idle' && s.valid && s.phase !== 'down' && down.length) sub = down.length + ' of ' + nodes.length + ' down';
+
+    const shape = [tone, mode, glyph, !!fix, ctx.can('operator'), s.valid].join('|');
+    if (shape !== heroShape) {
+      heroShape = shape;
+      heroParts = { head: h('h1', { class: 'hero-head' }), sub: h('p', { class: 'hero-sub' }), time: h('span', { class: 'hero-time' }), ring: null };
+      let badge;
+      if (mode === 'grace') {
+        heroParts.ring = ring(1);
+        badge = h('div', { class: 'hero-badge' }, heroParts.ring, icon('bolt'));
+      } else if (mode === 'run') {
+        badge = h('div', { class: 'hero-badge' }, h('span', { class: 'spinner big' }));
+      } else {
+        badge = h('div', { class: 'hero-badge' }, icon(glyph));
+      }
+      const actions = h('div', { class: 'hero-actions' }, fix);
+      if (ctx.can('operator') && s.valid) {
+        heroParts.buttons = [
+          button([icon('play'), 'Drill'], () => start('drill'), '', { title: 'Shut down and restore, without cutting outlets' }),
+          button([icon('up'), 'Restore'], () => start('restore')),
+          button([icon('power'), 'Shut down'], () => start('shutdown'), 'danger'),
+        ];
+        add(actions, heroParts.buttons);
+      }
+      add(clear(hero), badge, h('div', { class: 'grow' }, h('div', { class: 'hero-line' }, heroParts.head, heroParts.time), heroParts.sub), actions);
+      hero.dataset.tone = tone;
+    }
+    heroParts.head.textContent = head;
+    heroParts.sub.textContent = sub;
+    for (const b of heroParts.buttons || []) b.disabled = !!s.current;
+    tick();
+  }
+
+  function tick() {
+    const s = ctx.snapshot;
+    const now = Date.now();
+    if (heroParts.time) {
+      if (heroParts.ring && s.grace_ends) {
+        const left = new Date(s.grace_ends) - now;
+        const trig = (((s.model || {}).sequence || {}).shutdown || {}).trigger || {};
+        const total = (trig.grace_min || 0) * 60000;
+        heroParts.time.textContent = countdown(left);
+        heroParts.ring.set(total > 0 ? left / total : 0);
+      } else {
+        heroParts.time.textContent = '';
+      }
+    }
+    if (stage) stage.tick(new Date(now));
+  }
+
+  function drawStage() {
+    const st = story();
+    if (!st) {
+      if (stage) {
+        clear(stageSlot);
+        stage = null;
+      }
       return;
     }
-    liveBox.classList.remove('hidden');
-    add(clear(live), ctx.live.filter((r) => r.run === run).map(recordLine));
-    live.scrollTop = live.scrollHeight;
+    if (!stage) {
+      stage = runStage({ onClose: () => {
+        const cur = story();
+        if (cur) dismissed = ctx.dismissedRun = cur.phases[cur.phases.length - 1].run;
+        drawStage();
+        drawMap();
+      } });
+      add(clear(stageSlot), stage.el);
+    }
+    stage.update(st, records, new Date());
+  }
+
+  function buildMap(model) {
+    tiles.clear();
+    lanes.clear();
+    clear(map);
+    const groupNames = Object.keys(model.power_groups || {});
+    const nodes = Object.entries(model.nodes || {}).sort(([a], [b]) => (shutdownTier(model, a) || 99) - (shutdownTier(model, b) || 99));
+    const laneFor = (name, members) => {
+      const rail = h('div', { class: 'rail' });
+      for (const [node] of members) {
+        const lamp = h('span', { class: 'lamp' });
+        const word = h('span', { class: 'node-word' });
+        const tier = shutdownTier(model, node);
+        const tile = h('button', { type: 'button', class: 'node', onclick: () => details(node) },
+          h('span', { class: 'node-top' }, lamp, tier ? h('span', { class: 'node-tier', title: 'Shutdown tier ' + tier }, String(tier)) : null),
+          h('span', { class: 'node-name' }, node), word);
+        tiles.set(node, { tile, word });
+        add(rail, tile);
+      }
+      if (!members.length) add(rail, h('span', { class: 'muted' }, 'No nodes'));
+      if (name === null) {
+        add(map, h('div', { class: 'lane loose' }, h('div', { class: 'lane-label' }, 'No power group'), rail));
+        return;
+      }
+      const cell = battery(1);
+      const word = h('span', { class: 'ups-word' });
+      const extra = h('span', { class: 'ups-extra' });
+      const findings = h('ul', { class: 'findings' });
+      const ups = h('div', { class: 'ups' }, cell, h('span', { class: 'ups-name' }, name), word, extra);
+      const lane = h('div', { class: 'lane' },
+        h('div', { class: 'mains' }, icon('plug'), h('span', null, 'Mains')),
+        h('div', { class: 'wire in' }), ups, h('div', { class: 'wire out' }), rail, findings);
+      lanes.set(name, { lane, word, extra, findings, charge: cell.querySelector('.charge') });
+      add(map, lane);
+    };
+    for (const g of groupNames) laneFor(g, nodes.filter(([, n]) => n.power_group === g));
+    const loose = nodes.filter(([, n]) => !groupNames.includes(n.power_group));
+    if (loose.length) laneFor(null, loose);
+    if (!groupNames.length && !loose.length) add(map, h('p', { class: 'muted' }, 'Nothing configured yet.'));
+  }
+
+  function drawMap() {
+    const s = ctx.snapshot;
+    const model = s.model || {};
+    const shape = JSON.stringify([Object.keys(model.power_groups || {}), Object.entries(model.nodes || {}).map(([n, v]) => [n, v.power_group]), ((model.sequence || {}).shutdown || {}).order]);
+    if (shape !== mapShape) {
+      mapShape = shape;
+      buildMap(model);
+    }
+    const doing = activity(story());
+    for (const [name, t] of tiles) {
+      const state = (s.nodes[name] || {}).state || 'unknown';
+      const act = doing[name] || '';
+      if (t.tile.dataset.state !== state) t.tile.dataset.state = state;
+      if ((t.tile.dataset.act || '') !== act) t.tile.dataset.act = act;
+      t.word.textContent = actWord[act] || stateWord[state] || state;
+    }
+    for (const [name, l] of lanes) {
+      const g = s.groups[name] || { mains: 'unknown' };
+      const est = g.estimates || {};
+      const mains = g.mains || 'unknown';
+      if (l.lane.dataset.mains !== mains) l.lane.dataset.mains = mains;
+      l.lane.dataset.low = g.low ? 'yes' : 'no';
+      l.word.textContent = g.low ? 'Battery low' : mainsWord[mains] || mains;
+      const pct = parseFloat(est.charge_pct);
+      l.charge.setAttribute('width', (isNaN(pct) ? (mains === 'unknown' ? 0 : 13) : Math.max(0, Math.min(100, pct)) / 100 * 13).toFixed(1));
+      const bits = [];
+      if (!isNaN(pct)) bits.push(Math.round(pct) + ' %');
+      if (est.runtime_sec) bits.push(Math.round(est.runtime_sec / 60) + ' min');
+      l.extra.textContent = bits.join(' · ');
+      add(clear(l.findings), (g.findings || []).map((f) => h('li', null, f)));
+    }
+  }
+
+  function drawOrder() {
+    const s = ctx.snapshot;
+    const model = s.model || {};
+    const seq = model.sequence || {};
+    const sd = seq.shutdown || {};
+    const trig = sd.trigger;
+    const edit = ctx.can('admin') ? h('button', { type: 'button', class: 'quiet iconbtn', 'aria-label': 'Edit the sequence', title: 'Edit', onclick: () => ctx.go('/config/sequence') }, icon('edit')) : null;
+    const when = trig
+      ? [icon('bolt'), trig.event === 'onbatt' ? (trig.grace_min || 0) + ' min on battery' : 'battery low']
+      : [icon('play'), 'by hand'];
+    const back = [icon('plug'), 'mains back' + ((seq.restore || {}).settle_sec ? ' + ' + seq.restore.settle_sec + ' s' : '')];
+    add(clear(order),
+      h('div', { class: 'order-head' }, h('h2', null, 'Sequence'), edit),
+      h('div', { class: 'order-row' }, h('span', { class: 'order-name' }, icon('down'), 'Shut down'),
+        flow(when, sd.order, sd.then === 'cut_outlets' ? [icon('power'), 'cut outlets'] : null)),
+      h('div', { class: 'order-row' }, h('span', { class: 'order-name' }, icon('up'), 'Restore'),
+        flow(back, restorePlan ? restorePlan.tiers : [], null)));
   }
 
   function drawLogs() {
     clear(logBox);
-    const lines = ctx.logs.slice(-30);
+    const lines = ctx.logs.slice(-40);
     if (!lines.length) add(logBox, h('p', { class: 'muted' }, 'Nothing yet.'));
     for (const l of lines) add(logBox, h('div', { class: 'line' }, h('span', { class: 'time' }, clock(l.time)), ' ', l.text));
     logBox.scrollTop = logBox.scrollHeight;
+  }
+
+  function draw() {
+    drawHero();
+    drawStage();
+    drawMap();
+    drawOrder();
   }
 
   async function loadRestorePlan() {
     if (!ctx.snapshot.valid) return;
     try {
       restorePlan = await api('GET', '/api/plan?kind=restore');
-      draw();
     } catch (err) {
       restorePlan = null;
     }
+    drawOrder();
   }
 
-  async function start(kind) {
+  async function loadCurrent() {
+    const cur = ctx.snapshot.current;
+    if (!cur || !cur.run) return;
+    try {
+      if (merge(await api('GET', '/api/runs/' + encodeURIComponent(cur.run)))) draw();
+    } catch (err) {
+      // The run shows up through live records instead.
+    }
+  }
+
+  function details(name) {
+    const s = ctx.snapshot;
+    const n = ((s.model || {}).nodes || {})[name] || {};
+    const state = (s.nodes[name] || {}).state || 'unknown';
+    const tier = shutdownTier(s.model || {}, name);
+    dialog(name, (close) => h('div', null,
+      h('dl', { class: 'facts' },
+        h('dt', null, 'State'), h('dd', null, stateWord[state] || state),
+        h('dt', null, 'Address'), h('dd', { class: 'mono' }, n.address || '—'),
+        h('dt', null, 'Power group'), h('dd', null, n.power_group || '—'),
+        h('dt', null, 'Shuts down'), h('dd', null, n.shutdown ? n.shutdown.adapter : '—', tier ? ' · tier ' + tier : ''),
+        h('dt', null, 'Wakes'), h('dd', null, (n.wake || []).map((w) => w.adapter).join(' → ') || 'by itself'),
+        (n.depends_on || []).length ? [h('dt', null, 'Needs'), h('dd', null, n.depends_on.join(', '))] : null),
+      h('div', { class: 'dialog-actions' },
+        button('Close', () => close()),
+        ctx.can('admin') ? button([icon('edit'), 'Configure'], () => {
+          close();
+          ctx.go('/config/nodes/' + encodeURIComponent(name));
+        }) : null,
+        ctx.can('operator') && s.valid && !s.current ? button([icon('play'), 'Drill this node'], () => {
+          close();
+          start('drill', [name]);
+        }, 'primary') : null)));
+  }
+
+  async function start(kind, preset) {
     const names = Object.keys((ctx.snapshot.model || {}).nodes || {});
     const req = { kind, only: [], reason: '' };
-    const chosen = new Set(names);
+    const chosen = new Set(preset || names);
     const titles = { drill: 'Drill', restore: 'Restore', shutdown: 'Shut down' };
     const ok = await dialog(titles[kind], (close) => {
       const preview = h('div', { class: 'preview' });
       const error = h('p', { class: 'error', role: 'alert' });
-      const go = h('button', { type: 'submit', class: kind === 'shutdown' ? 'danger' : 'primary' }, titles[kind]);
+      const go = h('button', { type: 'submit', class: kind === 'shutdown' ? 'danger solid' : 'primary' }, titles[kind]);
       const only = () => (chosen.size === names.length ? [] : [...chosen]);
       let asked = 0;
       const refresh = async () => {
@@ -183,9 +349,8 @@ export function overviewView(main, ctx) {
           const plan = await api('GET', '/api/plan?kind=' + kind + '&only=' + encodeURIComponent(only().join(',')));
           if (mine !== asked) return;
           go.disabled = false;
-          add(clear(preview), tierBoard(plan.tiers),
-            (plan.cut_groups || []).length ? h('p', null, 'Then cut the outlets of ' + plan.cut_groups.join(', ') + '.') : null,
-            kind === 'drill' ? h('p', { class: 'muted' }, 'A drill shuts these down, then restores them. Outlets are not cut.') : null);
+          add(clear(preview), flow(null, plan.tiers, (plan.cut_groups || []).length ? [icon('power'), 'cut ' + plan.cut_groups.join(', ')] : null),
+            kind === 'drill' ? h('p', { class: 'hint' }, 'Then restored. Outlets are not cut.') : null);
         } catch (err) {
           if (mine !== asked) return;
           clear(preview);
@@ -199,34 +364,45 @@ export function overviewView(main, ctx) {
         req.only = only();
         close(true);
       } },
-        h('fieldset', null, h('legend', null, 'Nodes'),
-          names.map((n) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: true, onchange: (e) => {
+        h('div', { class: 'toggles', role: 'group', 'aria-label': 'Nodes' },
+          names.map((n) => h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked: chosen.has(n), onchange: (e) => {
             if (e.target.checked) chosen.add(n); else chosen.delete(n);
             refresh();
-          } }), ' ', n))),
-        field(kind === 'shutdown' ? 'Reason (required)' : 'Reason', input('', (v) => (req.reason = v), { required: kind === 'shutdown', placeholder: kind === 'shutdown' ? 'why the lab is going down' : '' })),
-        h('h3', null, 'What will run'), preview, error,
+          } }), h('span', null, n)))),
+        preview, error,
+        field(kind === 'shutdown' ? 'Reason' : 'Reason (optional)', input('', (v) => (req.reason = v), { required: kind === 'shutdown' })),
         h('div', { class: 'dialog-actions' }, button('Cancel', () => close(false)), go));
     });
     if (!ok) return;
     try {
-      ctx.live = [];
+      dismissed = '';
       await api('POST', '/api/runs', req);
-      ctx.toast(titles[kind] + ' started');
     } catch (err) {
       ctx.fail(err);
     }
   }
 
+  const timer = setInterval(tick, 1000);
   draw();
   drawLogs();
   loadRestorePlan();
+  loadCurrent();
   return {
     onState: () => {
       draw();
       loadRestorePlan();
+      loadCurrent();
     },
-    onRecord: drawLive,
+    onRecord: (rec) => {
+      if (rec.event === 'run_start') dismissed = '';
+      merge([rec]);
+      drawHero();
+      drawStage();
+      drawMap();
+    },
     onLog: drawLogs,
+    leave: () => {
+      clearInterval(timer);
+    },
   };
 }
