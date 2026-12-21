@@ -1,11 +1,14 @@
 import { api } from './api.js';
+import { icon } from './icons.js';
 import { h, add, clear, badge, button, field, input, select, dialog } from './dom.js';
 import { ask, confirmBox } from './admin.js';
 import * as d from './draft.js';
 
 const sections = [
-  ['power_groups', 'Power groups'], ['nodes', 'Nodes'], ['devices', 'Devices'], ['sequence', 'Sequence'],
-  ['notify', 'Notifications'], ['controller', 'Controller and costs'], ['discover', 'Discover'], ['yaml', 'File'],
+  ['power_groups', 'Power groups', 'bolt', 'UPSes and sensors'], ['nodes', 'Nodes', 'server', 'Machines'],
+  ['devices', 'Devices', 'chip', 'KVMs and plugs'], ['sequence', 'Sequence', 'list', 'Order and trigger'],
+  ['notify', 'Notifications', 'bell', 'Who is told'], ['controller', 'Controller', 'sliders', 'This box and costs'],
+  ['discover', 'Discover', 'search', 'Scan the network'], ['yaml', 'File', 'file', 'Raw YAML'],
 ];
 const readyKinds = [
   ['tcp', 'TCP port answers'], ['http', 'HTTP URL answers'],
@@ -19,10 +22,12 @@ export function configView(main, ctx, sub) {
   let source = ctx.snapshot.source;
   let yamlText = source;
   let problems = ctx.snapshot.problems || [];
-  let section = sections.some(([key]) => key === sub) ? sub : 'nodes';
+  const [subSection, subName] = (sub || '').split('/');
+  let section = sections.some(([key]) => key === subSection) ? subSection : 'nodes';
   let stale = false;
   let checkTimer = null;
   const picked = {};
+  if (subName) picked[section] = decodeURIComponent(subName);
 
   const bar = h('div', { class: 'savebar' });
   const tabs = h('div', { class: 'tabs', role: 'tablist' });
@@ -99,7 +104,12 @@ export function configView(main, ctx, sub) {
   }
 
   function drawTabs() {
-    add(clear(tabs), sections.filter(([key]) => admin || key !== 'discover').map(([key, title]) => {
+    const sizes = {
+      power_groups: Object.keys(draft.power_groups || {}).length, nodes: Object.keys(draft.nodes || {}).length,
+      devices: Object.keys(draft.devices || {}).length, sequence: (((draft.sequence || {}).shutdown || {}).order || []).length,
+      notify: Object.keys(draft.notify || {}).length,
+    };
+    add(clear(tabs), sections.filter(([key]) => admin || key !== 'discover').map(([key, title, glyph, about]) => {
       const prefix = key === 'controller' ? null : key;
       const count = prefix ? d.problemsFor(problems, prefix).length
         : d.problemsFor(problems, 'controller').length + d.problemsFor(problems, 'observe').length;
@@ -108,7 +118,10 @@ export function configView(main, ctx, sub) {
         history.replaceState(null, '', '/config/' + key);
         drawTabs();
         drawPanel();
-      } }, title, count ? h('span', { class: 'count' }, String(count)) : null);
+      } }, icon(glyph),
+      h('span', { class: 'tab-text' }, h('span', { class: 'tab-title' }, title, key in sizes ? h('span', { class: 'tab-size' }, String(sizes[key])) : null,
+        count ? h('span', { class: 'count', title: count + (count === 1 ? ' problem' : ' problems') }, String(count)) : null),
+      h('span', { class: 'tab-about' }, about)));
     }));
   }
 
