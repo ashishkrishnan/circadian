@@ -23,8 +23,17 @@ func TestPagesAreComplete(t *testing.T) {
 	if strings.Contains(string(index), "style=") || strings.Contains(string(index), "<style") {
 		t.Error("index.html has inline styles, which the content security policy forbids")
 	}
-	if _, err := fs.Stat(pages, "app.css"); err != nil {
-		t.Error(err)
+	css, err := fs.ReadFile(pages, "app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`url\("/([^"]+)"\)`).FindAllStringSubmatch(string(css), -1) {
+		if _, err := fs.Stat(pages, m[1]); err != nil {
+			t.Errorf("app.css uses %s, which is missing", m[1])
+		}
+	}
+	if !strings.Contains(string(css), `font-family: "Roboto"`) || strings.Contains(string(css), "http") {
+		t.Error("app.css must define Roboto from the embedded files and load nothing from elsewhere")
 	}
 	scripts, err := fs.Glob(pages, "js/*.js")
 	if err != nil || len(scripts) == 0 {
@@ -39,6 +48,9 @@ func TestPagesAreComplete(t *testing.T) {
 			if _, err := fs.Stat(pages, "js/"+m[1]); err != nil {
 				t.Errorf("%s imports %s, which is missing", name, m[1])
 			}
+		}
+		if strings.Contains(string(data), "setAttribute('style'") || strings.Contains(string(data), "style: ") {
+			t.Errorf("%s sets a style attribute, which the content security policy forbids", name)
 		}
 		if strings.Contains(string(data), "innerHTML") {
 			t.Errorf("%s uses innerHTML; build elements instead", name)
