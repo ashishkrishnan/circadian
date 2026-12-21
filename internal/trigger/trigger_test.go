@@ -160,11 +160,20 @@ func TestOutageShutsDownAfterTheGraceAndRestoresWhenMainsReturns(t *testing.T) {
 
 func TestMainsReturningDuringTheGraceCancelsTheShutdown(t *testing.T) {
 	h := start(t, "onbatt", time.Minute, nil)
+	if ends := h.daemon.GraceEnds(); !ends.IsZero() {
+		t.Errorf("grace ends at %s before it began", ends)
+	}
 	h.servers.set(sense.OnBattery, false)
 	h.waitPhase(Grace)
+	if left := time.Until(h.daemon.GraceEnds()); left <= 50*time.Second || left > time.Minute {
+		t.Errorf("grace ends in %s, want about a minute", left)
+	}
 	h.servers.set(sense.Online, false)
 	h.waitPhase(Idle)
 	h.stays(Idle, 20*time.Millisecond)
+	if ends := h.daemon.GraceEnds(); !ends.IsZero() {
+		t.Errorf("grace still ends at %s after mains returned", ends)
+	}
 	if got := h.got(); len(got) != 0 {
 		t.Errorf("calls = %q", got)
 	}

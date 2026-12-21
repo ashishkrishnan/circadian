@@ -74,6 +74,17 @@ func (d *Daemon) Phase() Phase {
 	return d.phase
 }
 
+// GraceEnds returns when the grace period ends and the shutdown starts.
+// It is the zero time outside a grace period.
+func (d *Daemon) GraceEnds() time.Time {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.phase != Grace {
+		return time.Time{}
+	}
+	return d.deadline
+}
+
 func (d *Daemon) initial() Phase {
 	if d.PendingRestore {
 		return Down

@@ -82,15 +82,16 @@ type GroupState struct {
 // file as plain data, in the shape of the file. Sensing says why the
 // power groups are not being watched, when they are not.
 type Snapshot struct {
-	Source   string                `json:"source"`
-	Model    any                   `json:"model"`
-	Problems []model.Problem       `json:"problems"`
-	Valid    bool                  `json:"valid"`
-	Sensing  string                `json:"sensing_error,omitempty"`
-	Phase    trigger.Phase         `json:"phase"`
-	Groups   map[string]GroupState `json:"groups"`
-	Nodes    map[string]NodeState  `json:"nodes"`
-	Current  *Current              `json:"current"`
+	Source    string                `json:"source"`
+	Model     any                   `json:"model"`
+	Problems  []model.Problem       `json:"problems"`
+	Valid     bool                  `json:"valid"`
+	Sensing   string                `json:"sensing_error,omitempty"`
+	Phase     trigger.Phase         `json:"phase"`
+	GraceEnds *time.Time            `json:"grace_ends,omitempty"`
+	Groups    map[string]GroupState `json:"groups"`
+	Nodes     map[string]NodeState  `json:"nodes"`
+	Current   *Current              `json:"current"`
 }
 
 // Event is something subscribers are told about: a journal record, a log
@@ -228,6 +229,9 @@ func (e *Engine) Snapshot() Snapshot {
 	_ = yaml.Unmarshal(e.source, &s.Model)
 	if e.daemon != nil {
 		s.Phase = e.daemon.Phase()
+		if ends := e.daemon.GraceEnds(); !ends.IsZero() {
+			s.GraceEnds = &ends
+		}
 		for name, r := range e.daemon.States() {
 			s.Groups[name] = GroupState{Mains: r.Mains, Low: r.Low, At: r.At, Estimates: r.Estimates, Findings: r.Findings}
 		}
