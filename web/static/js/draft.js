@@ -94,6 +94,37 @@ function eachTierList(draft, fn) {
   if (Array.isArray(draft.sequence.restore.order)) draft.sequence.restore.order = fn(draft.sequence.restore.order);
 }
 
+// depths gives each node the number of steps between it and a node that
+// depends on nothing, which is the tier it is restored in. A loop of
+// dependencies is cut where it closes.
+export function depths(nodes) {
+  const out = {};
+  const walk = (name, seen) => {
+    if (name in out) return out[name];
+    if (seen.has(name)) return -1;
+    seen.add(name);
+    let depth = 0;
+    for (const dep of nodes[name].depends_on || []) if (nodes[dep]) depth = Math.max(depth, walk(dep, seen) + 1);
+    seen.delete(name);
+    return (out[name] = depth);
+  };
+  for (const name of Object.keys(nodes)) walk(name, new Set());
+  return out;
+}
+
+// needs reports whether name depends on target, directly or through
+// other nodes.
+export function needs(nodes, name, target) {
+  const seen = new Set();
+  const walk = (n) => {
+    if (n === target) return true;
+    if (seen.has(n) || !nodes[n]) return false;
+    seen.add(n);
+    return (nodes[n].depends_on || []).some(walk);
+  };
+  return ((nodes[name] || {}).depends_on || []).some(walk);
+}
+
 export function renameNode(draft, from, to) {
   if (from === to || !draft.nodes[from]) return;
   draft.nodes = renameKey(draft.nodes, from, to);

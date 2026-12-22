@@ -130,3 +130,20 @@ test('problems are matched to the part of the form they belong to', () => {
   assert.equal(d.problemsFor(problems, 'sequence.shutdown.order').length, 1);
   assert.equal(d.problemsFor(problems, 'devices').length, 0);
 });
+
+test('depth is the longest chain of dependencies below a node', () => {
+  const nodes = { nas: {}, core: { depends_on: ['nas'] }, apps: { depends_on: ['core', 'nas'] }, lone: { depends_on: ['gone'] } };
+  assert.deepEqual(d.depths(nodes), { nas: 0, core: 1, apps: 2, lone: 0 });
+});
+
+test('a loop of dependencies still gets depths', () => {
+  const got = d.depths({ a: { depends_on: ['b'] }, b: { depends_on: ['a'] } });
+  assert.deepEqual(Object.keys(got).sort(), ['a', 'b']);
+});
+
+test('needs follows dependencies through other nodes', () => {
+  const nodes = { nas: {}, core: { depends_on: ['nas'] }, apps: { depends_on: ['core'] } };
+  assert.equal(d.needs(nodes, 'apps', 'nas'), true);
+  assert.equal(d.needs(nodes, 'nas', 'apps'), false);
+  assert.equal(d.needs(nodes, 'nas', 'nas'), false);
+});
