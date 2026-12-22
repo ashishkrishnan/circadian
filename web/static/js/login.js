@@ -20,7 +20,7 @@ export function loginView(ctx, done) {
     }
   };
   return h('div', { class: 'login' },
-    h('h1', null, 'circadian'),
+    h('h1', null, h('img', { src: '/icon.svg', alt: '' }), 'circadian'),
     h('p', { class: 'muted' }, setup
       ? 'No account exists yet. Create the admin account to begin.'
       : 'Sign in to see and control the lab.'),

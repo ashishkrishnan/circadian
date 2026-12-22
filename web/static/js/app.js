@@ -122,7 +122,7 @@ function shell() {
       h('a', { class: 'brand', href: '/', onclick: (e) => {
         e.preventDefault();
         ctx.go('/');
-      } }, 'circadian'),
+      } }, h('img', { src: '/icon.svg', alt: '' }), 'circadian'),
       nav,
       h('span', { class: 'status', id: 'status' }),
       h('span', { class: 'who' }, user.name, ' ', badge(user.role), ' ',

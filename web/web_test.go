@@ -15,13 +15,16 @@ func TestPagesAreComplete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`href="/app.css"`, `src="/js/app.js"`} {
+	for _, want := range []string{`href="/app.css"`, `src="/js/app.js"`, `href="/icon.svg"`} {
 		if !strings.Contains(string(index), want) {
 			t.Errorf("index.html lacks %s", want)
 		}
 	}
 	if strings.Contains(string(index), "style=") || strings.Contains(string(index), "<style") {
 		t.Error("index.html has inline styles, which the content security policy forbids")
+	}
+	if _, err := fs.Stat(pages, "icon.svg"); err != nil {
+		t.Error("icon.svg is missing")
 	}
 	css, err := fs.ReadFile(pages, "app.css")
 	if err != nil {
