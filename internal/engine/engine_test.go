@@ -225,6 +225,34 @@ func TestPowerFailureShutsDownAndMainsRestores(t *testing.T) {
 	}
 }
 
+func TestAPowerChangeIsAnnounced(t *testing.T) {
+	b := newBench(t)
+	b.run()
+	b.wait("the UPS to read online", func() bool { return b.engine.Snapshot().Groups["ups-servers"].Mains == "online" })
+	events, cancel := b.engine.Subscribe()
+	defer cancel()
+
+	b.ups.Set("servers", "ups.status", "OB")
+	deadline := time.After(10 * time.Second)
+	said := false
+	for {
+		select {
+		case ev := <-events:
+			switch {
+			case said:
+				if ev.Record != nil || ev.Log != nil {
+					t.Errorf("after the reading came %+v, not a state event", ev)
+				}
+				return
+			case ev.Log != nil && ev.Log.Text == "ups-servers: on_battery":
+				said = true
+			}
+		case <-deadline:
+			t.Fatalf("no reading; logs=%v", b.engine.Logs())
+		}
+	}
+}
+
 func TestPowerFailureInterruptsADrill(t *testing.T) {
 	b := newBench(t)
 	b.run()

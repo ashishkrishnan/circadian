@@ -547,6 +547,7 @@ func (e *Engine) newDaemon(m *model.Model) *trigger.Daemon {
 		Now:            e.cfg.Now,
 		Log: func(format string, args ...any) {
 			e.logf(format, args...)
+			e.publish(Event{})
 		},
 	}
 }
