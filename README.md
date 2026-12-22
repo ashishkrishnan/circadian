@@ -1,3 +1,5 @@
+<img src="web/static/icon.svg" width="88" alt="">
+
 # circadian
 
 **Graceful shutdown and ordered restore for your homelab when the power goes.**
