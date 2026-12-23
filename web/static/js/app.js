@@ -1,3 +1,4 @@
+import { icon } from './icons.js';
 import { api, listen, SignedOut } from './api.js';
 import { h, add, clear, button, badge } from './dom.js';
 import { loginView } from './login.js';
@@ -125,6 +126,10 @@ function shell() {
       } }, h('img', { src: '/icon.svg', alt: '' }), 'circadian'),
       nav,
       h('span', { class: 'status', id: 'status' }),
+      h('a', { class: 'iconlink', href: '/config/notify', title: 'Notifications', 'aria-label': 'Notifications', onclick: (e) => {
+        e.preventDefault();
+        ctx.go('/config/notify');
+      } }, icon('bell')),
       h('span', { class: 'who' }, user.name, ' ', badge(user.role), ' ',
         user.via === 'session' ? button('Sign out', async () => {
           await api('POST', '/api/logout').catch(() => {});
@@ -149,18 +154,25 @@ function status() {
 function route() {
   const main = document.getElementById('main');
   if (!main) return;
-  if (current && current.leave && current.leave() === false) {
-    history.pushState(null, '', current.path);
-    return;
-  }
   const path = location.pathname;
   const match = routes.filter((r) => ctx.can(r.role))
     .sort((a, b) => b.path.length - a.path.length)
     .find((r) => path === r.path || path.startsWith(r.path === '/' ? '/\u0000' : r.path + '/')) || routes[0];
+  const sub = path.slice(match.path.length).replace(/^\//, '');
+  if (current && current.view === match.view && current.go) {
+    current.go(sub);
+    current.path = path;
+    return;
+  }
+  if (current && current.leave && current.leave() === false) {
+    history.pushState(null, '', current.path);
+    return;
+  }
   for (const a of document.querySelectorAll('.nav a')) a.classList.toggle('here', a.dataset.path === match.path);
   document.title = match.title + ' · circadian';
   clear(main);
-  current = match.view(main, ctx, path.slice(match.path.length).replace(/^\//, '')) || {};
+  current = match.view(main, ctx, sub) || {};
+  current.view = match.view;
   current.path = path;
 }
 
