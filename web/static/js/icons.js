@@ -36,6 +36,7 @@ const paths = {
   up: 'M12 19V5M6 11l6-6 6 6',
   list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   battery: 'M3 8h16v8H3zM21 11v2',
+  graph: 'M3 10h6v4H3zM15 4h6v4h-6zM15 16h6v4h-6zM9 12h3M12 6v12M12 6h3M12 18h3',
 };
 
 // icon returns a 24 by 24 line icon that takes the text colour.
