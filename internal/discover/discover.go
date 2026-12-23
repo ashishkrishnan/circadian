@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -68,6 +69,8 @@ type Candidate struct {
 	As       string         `json:"as,omitempty"`
 	Key      string         `json:"key,omitempty"`
 	Suggest  map[string]any `json:"suggest,omitempty"`
+	// Note says what the suggestion still needs, such as a secret.
+	Note string `json:"note,omitempty"`
 }
 
 // Scan probes every address of the network and returns those that
@@ -280,9 +283,38 @@ func fingerprint(ctx context.Context, address string, port int, protocol string,
 		if loc := resp.Header.Get("Location"); loc != "" {
 			parts = append(parts, "redirects to "+loc)
 		}
+		base := protocol + "://" + target
+		var redfish struct {
+			Version string `json:"RedfishVersion"`
+		}
+		if getJSON(ctx, client, base+"/redfish/v1/", &redfish) && redfish.Version != "" {
+			parts = append(parts, "Redfish "+redfish.Version)
+		}
+		var shelly struct {
+			Gen int `json:"gen"`
+		}
+		if getJSON(ctx, client, base+"/shelly", &shelly) && shelly.Gen >= 2 {
+			parts = append(parts, fmt.Sprintf("Shelly gen %d", shelly.Gen))
+		}
 		return strings.Join(parts, "; "), true
 	}
 	return "", true
+}
+
+func getJSON(ctx context.Context, client *http.Client, target string, into any) bool {
+	req, err := http.NewRequestWithContext(context.WithoutCancel(ctx), http.MethodGet, target, nil)
+	if err != nil {
+		return false
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return false
+	}
+	return json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(into) == nil
 }
 
 var nameUnsafe = regexp.MustCompile(`[^a-z0-9-]+`)
@@ -316,12 +348,31 @@ func classify(c *Candidate, protocols map[string]int) {
 		entry["address"] = c.Address
 		c.Suggest = entry
 	}
+	web := protocols[HTTPS]
+	if web == 0 {
+		web = protocols[HTTP]
+	}
+	overSSH := func(kind, command string) {
+		ready := map[string]any{"tcp": web}
+		shutdown := map[string]any{"adapter": "sshcommand", "command": command}
+		if port := protocols[SSH]; port != 0 {
+			ready = map[string]any{"tcp": port}
+			if port != 22 {
+				shutdown["port"] = port
+			}
+		} else {
+			c.Note = "turn on SSH on this host; the shutdown command is sent over it"
+		}
+		node(kind, shutdown, ready)
+	}
 	switch {
 	case has("truenas"):
 		node("truenas", map[string]any{"adapter": "truenas", "api_key": "env://TRUENAS_API_KEY"},
 			map[string]any{"tcp": 443}, map[string]any{"truenas_pools": "ONLINE"})
+		c.Note = "needs an API key in TRUENAS_API_KEY"
 	case has("jetkvm"):
 		device("jetkvm", map[string]any{"adapter": "jetkvm", "password": "env://JETKVM_PASSWORD"})
+		c.Note = "needs the local password in JETKVM_PASSWORD"
 	case has("tasmota"):
 		device("tasmota", map[string]any{"adapter": "tasmota"})
 	case has("sparkplug"):
@@ -336,14 +387,25 @@ func classify(c *Candidate, protocols map[string]int) {
 			spec += ":" + strconv.Itoa(port)
 		}
 		c.Suggest = map[string]any{"sense": map[string]any{"adapter": "nut", "ups": spec}}
+	case has("shelly gen"):
+		device("shelly", map[string]any{"adapter": "shelly"})
 	case has("proxmox"):
-		c.Kind = "proxmox"
+		shutdown := map[string]any{"adapter": "proxmox", "api_token": "env://PROXMOX_API_TOKEN", "insecure_tls": true}
+		if web != 8006 {
+			shutdown["url"] = fmt.Sprintf("https://%s:%d", c.Address, web)
+		}
+		node("proxmox", shutdown, map[string]any{"tcp": web})
+		c.Note = "needs an API token with Sys.PowerMgmt in PROXMOX_API_TOKEN"
 	case has("synology"):
-		c.Kind = "synology"
+		overSSH("synology", "poweroff")
 	case has("unraid"):
-		c.Kind = "unraid"
+		overSSH("unraid", "powerdown")
 	case has("home assistant"):
-		c.Kind = "home-assistant"
+		overSSH("home-assistant", "ha host shutdown")
+	case has("redfish "):
+		device("redfish", map[string]any{"adapter": "redfish", "username": "", "password": "env://REDFISH_PASSWORD", "insecure_tls": true})
+		c.Key += "-bmc"
+		c.Note = "needs the controller's user, and its password in REDFISH_PASSWORD; then choose it as the shutdown or wake of the server it manages"
 	case has("esphome"):
 		c.Kind = "esphome"
 	case protocols[SSH] != 0:

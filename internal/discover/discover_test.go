@@ -102,7 +102,11 @@ func TestProductsAreRecognisedByTheirPages(t *testing.T) {
 		{"<html><title>TrueNAS</title>", "truenas", "node", "truenas", true},
 		{"<title>\n  JetKVM\n</title>", "jetkvm", "device", "jetkvm", false},
 		{"<title>Tasmota - Main Menu</title>", "tasmota", "device", "tasmota", false},
-		{"<title>pve - Proxmox Virtual Environment</title>", "proxmox", "", "", true},
+		{"<title>pve - Proxmox Virtual Environment</title>", "proxmox", "node", "proxmox", true},
+		{"<title>Synology DiskStation</title>", "synology", "node", "sshcommand", true},
+		{"<title>Tower/Main - Unraid</title>", "unraid", "node", "sshcommand", false},
+		{"<title>Home Assistant</title>", "home-assistant", "node", "sshcommand", false},
+		{"<title>ESPHome</title>", "esphome", "", "", false},
 		{"<title>Welcome</title>", "unknown", "", "", false},
 	}
 	for _, tc := range cases {
@@ -127,6 +131,50 @@ func TestProductsAreRecognisedByTheirPages(t *testing.T) {
 		if !strings.Contains(c.Evidence[0], "server nginx") {
 			t.Errorf("evidence = %v", c.Evidence)
 		}
+	}
+}
+
+func jsonAt(t *testing.T, path, body string) int {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != path {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	return port(t, strings.TrimPrefix(srv.URL, "http://"))
+}
+
+func TestDevicesAreRecognisedByTheirAPIs(t *testing.T) {
+	c := scan(t, map[int]string{jsonAt(t, "/redfish/v1/", `{"RedfishVersion":"1.15.0"}`): HTTP}, nil)
+	want := map[string]any{"adapter": "redfish", "address": "127.0.0.1", "username": "", "password": "env://REDFISH_PASSWORD", "insecure_tls": true}
+	if c.Kind != "redfish" || c.As != "device" || c.Key != "tower-bmc" || !reflect.DeepEqual(c.Suggest, want) || c.Note == "" {
+		t.Errorf("candidate = %+v", c)
+	}
+	c = scan(t, map[int]string{jsonAt(t, "/shelly", `{"gen":2,"app":"PlugS"}`): HTTP}, nil)
+	want = map[string]any{"adapter": "shelly", "address": "127.0.0.1"}
+	if c.Kind != "shelly" || c.As != "device" || !reflect.DeepEqual(c.Suggest, want) {
+		t.Errorf("candidate = %+v", c)
+	}
+}
+
+func TestAProxmoxNodeIsProposedWithItsAPI(t *testing.T) {
+	web := webPage(t, true, "<title>pve - Proxmox Virtual Environment</title>")
+	c := scan(t, map[int]string{web: HTTPS}, nil)
+	shutdown := map[string]any{"adapter": "proxmox", "api_token": "env://PROXMOX_API_TOKEN", "insecure_tls": true, "url": fmt.Sprintf("https://127.0.0.1:%d", web)}
+	if !reflect.DeepEqual(c.Suggest["shutdown"], shutdown) || !reflect.DeepEqual(c.Suggest["ready"], []any{map[string]any{"tcp": web}}) || c.Note == "" {
+		t.Errorf("candidate = %+v", c)
+	}
+}
+
+func TestAHostReachedOverSSHUsesItsSSHPort(t *testing.T) {
+	ssh := sshBanner(t)
+	c := scan(t, map[int]string{ssh: SSH, webPage(t, false, "<title>Tower/Main - Unraid</title>"): HTTP}, nil)
+	shutdown := map[string]any{"adapter": "sshcommand", "command": "powerdown", "port": ssh}
+	if !reflect.DeepEqual(c.Suggest["shutdown"], shutdown) || !reflect.DeepEqual(c.Suggest["ready"], []any{map[string]any{"tcp": ssh}}) || c.Note != "" {
+		t.Errorf("candidate = %+v", c)
 	}
 }
 

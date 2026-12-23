@@ -737,7 +737,7 @@ export function configView(main, ctx, sub) {
         add(results, h('div', { class: 'scroll' }, h('table', null,
           h('thead', null, h('tr', null, ['Address', 'Looks like', 'Name', 'MAC', 'Seen', ''].map((t) => h('th', null, t)))),
           h('tbody', null, res.candidates.map((c) => h('tr', null,
-            h('td', { class: 'mono' }, c.address), h('td', null, c.kind), h('td', null, c.name || ''), h('td', { class: 'mono' }, c.mac || ''),
+            h('td', { class: 'mono' }, c.address), h('td', null, c.kind, c.note ? h('div', { class: 'small muted' }, c.note) : null), h('td', null, c.name || ''), h('td', { class: 'mono' }, c.mac || ''),
             h('td', { class: 'small' }, (c.evidence || []).map((x) => h('div', null, x))),
             h('td', { class: 'right' }, c.known ? h('span', { class: 'muted' }, 'already ' + c.known)
               : c.as ? button('Add as ' + c.as.replace('_', ' '), () => {
@@ -746,7 +746,7 @@ export function configView(main, ctx, sub) {
                 section = added.section;
                 picked[added.section] = added.key;
                 redraw();
-                ctx.toast('Added ' + added.key + '. Review it, then save.');
+                ctx.toast('Added ' + added.key + '. ' + (c.note ? 'It ' + c.note + '.' : 'Review it, then save.'));
               }) : h('span', { class: 'muted' }, 'nothing to add'))))))));
       } catch (err) {
         add(clear(results), h('p', { class: 'error' }, err.message));
