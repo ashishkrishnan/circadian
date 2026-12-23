@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { icon, svg } from './icons.js';
+import { icon, svg, shape } from './icons.js';
 import { h, add, clear, badge, button, field, input, select, dialog } from './dom.js';
 import { ask, confirmBox } from './admin.js';
 import * as d from './draft.js';
@@ -32,6 +32,7 @@ export function configView(main, ctx, sub) {
   let summaries = [];
   const picked = {};
   const opened = new Set();
+  const collapsed = new Set();
 
   function open(path) {
     const [key, name] = (path || '').split('/');
@@ -504,8 +505,8 @@ export function configView(main, ctx, sub) {
     return master('devices', draft.devices, 'device', (name) => (draft.devices[name] = { adapter: 'ping', address: '' }), deviceForm);
   }
 
-  // mapPanel draws the lab as a graph: a lane for each power group, and
-  // nodes from left to right in the order they are restored.
+  // mapPanel draws the lab as a tree: mains at the top, then each power
+  // group, then the nodes it feeds, each under the node it waits for.
   function mapPanel() {
     const nodes = draft.nodes;
     const maps = { nodes, power_groups: draft.power_groups, devices: draft.devices };
@@ -514,113 +515,101 @@ export function configView(main, ctx, sub) {
       sel = sel && sel.key === key && sel.name === name ? null : { key, name };
       drawPanel();
     };
-    const here = (key, name) => (sel && sel.key === key && sel.name === name ? ' here' : '');
-    const bad = (key, name) => (d.problemsFor(problems, key + '.' + name).length ? h('span', { class: 'count' }, '!') : null);
-
     const depth = d.depths(nodes);
-    const columns = Math.max(1, ...Object.values(depth).map((n) => n + 1));
-    const tier = {};
-    (draft.sequence.shutdown.order || []).forEach((names, i) => names.forEach((n) => (tier[n] = i + 1)));
-    const laneOf = (name) => (nodes[name].power_group in draft.power_groups ? nodes[name].power_group : '');
-    const lanes = Object.keys(draft.power_groups);
-    if (Object.keys(nodes).some((n) => laneOf(n) === '')) lanes.push('');
+    const groupOf = (name) => (nodes[name].power_group in draft.power_groups ? nodes[name].power_group : '');
+    const parentOf = (name) => (nodes[name].depends_on || [])
+      .filter((dep) => nodes[dep] && groupOf(dep) === groupOf(name) && depth[dep] < depth[name])
+      .sort((a, b) => depth[b] - depth[a])[0];
+    const leaf = (name) => ({ id: 'nodes/' + name, key: 'nodes', name, glyph: 'server', sub: nodes[name].address,
+      kids: Object.keys(nodes).filter((n) => parentOf(n) === name).map(leaf) });
+    const branch = (group) => ({ id: 'power_groups/' + group, key: group ? 'power_groups' : '', name: group || 'No power group',
+      glyph: group ? 'battery' : 'alert', tone: group ? 'good' : 'muted', sub: group ? (draft.power_groups[group].sense || {}).adapter || 'no sensor' : '',
+      kids: Object.keys(nodes).filter((n) => groupOf(n) === group && !parentOf(n)).map(leaf) });
+    const groups = Object.keys(draft.power_groups);
+    if (Object.keys(nodes).some((n) => groupOf(n) === '')) groups.push('');
+    const root = { id: 'mains', key: '', name: 'Mains', glyph: 'plug', tone: 'good', kids: groups.map(branch) };
 
-    const links = svg('svg', { class: 'topo-links', 'aria-hidden': 'true' });
-    const topo = h('div', { class: 'topo' });
-    let linking = null;
+    const stepX = 132, stepY = 128, top = 14;
+    let column = 0, deepest = 0;
+    const place = (item, level) => {
+      item.level = level;
+      deepest = Math.max(deepest, level);
+      item.open = item.kids.length && !collapsed.has(item.id);
+      if (!item.open) item.x = column++;
+      else {
+        item.kids.forEach((kid) => place(kid, level + 1));
+        item.x = (item.kids[0].x + item.kids[item.kids.length - 1].x) / 2;
+      }
+      item.cx = item.x * stepX + stepX / 2;
+      item.cy = level * stepY + top;
+    };
+    place(root, 0);
+    const width = Math.max(column, 1) * stepX, height = (deepest + 1) * stepY;
+    const tree = svg('svg', { class: 'tree', viewBox: `0 0 ${width} ${height}`, width, height, role: 'group', 'aria-label': 'Map of the lab' });
+    const count = (item) => item.kids.reduce((n, kid) => n + 1 + count(kid), 0);
+    const short = (text) => (text.length > 16 ? text.slice(0, 15) + '…' : text);
+    const spot = {};
 
-    const link = (from, to) => {
-      if (from === to || nodes[to].depends_on?.includes(from)) return;
-      if (d.needs(nodes, from, to)) return ctx.toast(from + ' already depends on ' + to + '.', 'bad');
-      nodes[to].depends_on = [...(nodes[to].depends_on || []), from];
-      redraw();
-    };
-    const point = (e) => {
-      const box = topo.getBoundingClientRect();
-      return [e.clientX - box.left, e.clientY - box.top];
-    };
-    const curve = (x1, y1, x2, y2) => {
-      const bend = Math.max(24, Math.abs(x2 - x1) / 2);
-      return `M${x1} ${y1}C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`;
-    };
-    const card = (name) => topo.querySelector('[data-node="' + name + '"]');
-    const edge = (el, side) => {
-      const box = topo.getBoundingClientRect();
-      const r = el.getBoundingClientRect();
-      return [(side === 'right' ? r.right : r.left) - box.left, r.top + r.height / 2 - box.top];
-    };
-    const drawLinks = () => {
-      const box = topo.getBoundingClientRect();
-      links.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
-      links.replaceChildren();
-      for (const [name, node] of Object.entries(nodes)) {
-        for (const dep of node.depends_on || []) {
-          if (!nodes[dep]) continue;
-          const [x1, y1] = edge(card(dep), 'right');
-          const [x2, y2] = edge(card(name), 'left');
-          const on = sel && sel.key === 'nodes' && (sel.name === name || sel.name === dep);
-          const path = curve(x1, y1, x2 - 6, y2);
-          links.append(svg('path', { class: 'link' + (on ? ' on' : ''), d: path }),
-            svg('path', { class: 'link-tip' + (on ? ' on' : ''), d: `M${x2} ${y2}l-8 -4.5v9z` }));
-          if (!admin) continue;
-          const hit = svg('path', { class: 'link-hit', d: path }, svg('title', null, name + ' depends on ' + dep + '. Click to remove.'));
-          hit.addEventListener('click', () => {
-            node.depends_on = node.depends_on.filter((n) => n !== dep);
-            redraw();
-          });
-          links.append(hit);
+    const draw = (item) => {
+      spot[item.id] = item;
+      const stem = item.cy + 76, bar = item.cy + stepY - 16, r = 12;
+      if (item.kids.length) tree.append(svg('path', { class: 'branch', d: `M${item.cx} ${stem}V${item.open ? bar - r : stem + 18}` }));
+      if (item.open) {
+        for (const kid of item.kids) {
+          const turn = Math.sign(kid.cx - item.cx);
+          const bend = Math.min(r, Math.abs(kid.cx - item.cx) / 2);
+          tree.append(svg('path', { class: 'branch', d: turn
+            ? `M${item.cx} ${bar - r}Q${item.cx} ${bar} ${item.cx + turn * bend} ${bar}H${kid.cx - turn * bend}Q${kid.cx} ${bar} ${kid.cx} ${bar + r}V${kid.cy}`
+            : `M${item.cx} ${bar - r}V${kid.cy}` }));
+          draw(kid);
         }
       }
+      const here = sel && sel.key === item.key && sel.name === item.name;
+      const flawed = item.key && d.problemsFor(problems, item.key + '.' + item.name).length;
+      const body = svg('g', { class: 'titem' + (item.key ? ' can' : '') + (here ? ' here' : '') + (item.tone ? ' ' + item.tone : ''), transform: `translate(${item.cx} ${item.cy})`,
+        tabindex: item.key ? '0' : null, role: item.key ? 'button' : null, 'aria-label': item.key ? kinds[item.key] + ' ' + item.name : null },
+        svg('rect', { class: 'titem-box', x: -58, y: -6, width: 116, height: 82, rx: 12 }),
+        svg('g', { class: 'titem-icon', transform: 'translate(-17 0) scale(1.42)' }, shape(item.glyph)),
+        flawed ? svg('circle', { class: 'titem-flaw', cx: 20, cy: 2, r: 5 }) : null,
+        svg('text', { class: 'titem-name', y: 54 }, short(item.name)),
+        item.sub ? svg('text', { class: 'titem-sub', y: 70 }, short(item.sub)) : null);
+      if (item.key) {
+        body.addEventListener('click', () => pick(item.key, item.name));
+        body.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
+          pick(item.key, item.name);
+        });
+      }
+      tree.append(body);
+      if (item.kids.length) {
+        const knob = svg('g', { class: 'knob', transform: `translate(${item.cx} ${stem + 18})`, tabindex: '0', role: 'button',
+          'aria-label': (item.open ? 'Hide' : 'Show') + ' what is under ' + item.name },
+          svg('circle', { r: 10 }), svg('text', { y: 4 }, item.open ? '–' : String(count(item))));
+        const flip = () => {
+          if (item.open) collapsed.add(item.id); else collapsed.delete(item.id);
+          drawPanel();
+        };
+        knob.addEventListener('click', flip);
+        knob.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
+          flip();
+        });
+        tree.append(knob);
+      }
     };
-
-    const nodeCard = (name) => {
-      const handle = admin ? h('span', { class: 'handle', title: 'Drag to the node that needs ' + name, onpointerdown: (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        linking = name;
-        handle.setPointerCapture(e.pointerId);
-        topo.classList.add('linking');
-      }, onpointermove: (e) => {
-        if (linking !== name) return;
-        const [x, y] = point(e);
-        const [x1, y1] = edge(card(name), 'right');
-        let wire = links.querySelector('.pull');
-        if (!wire) links.append((wire = svg('path', { class: 'link pull' })));
-        wire.setAttribute('d', curve(x1, y1, x, y));
-      }, onpointerup: (e) => {
-        if (linking !== name) return;
-        linking = null;
-        topo.classList.remove('linking');
-        const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-node]');
-        if (target) link(name, target.dataset.node); else drawLinks();
-      }, onclick: (e) => e.stopPropagation() }) : null;
-      return h('button', { type: 'button', class: 'tnode pick' + here('nodes', name), 'data-node': name, draggable: admin,
-        ondragstart: (e) => (linking ? e.preventDefault() : e.dataTransfer.setData('text/plain', name)), onclick: () => pick('nodes', name) },
-        h('span', { class: 'tnode-name' }, name, bad('nodes', name)),
-        h('span', { class: 'tnode-sub mono' }, nodes[name].address || 'no address'),
-        tier[name] ? h('span', { class: 'tnode-tier', title: 'Shut down in tier ' + tier[name] }, icon('down'), String(tier[name])) : null,
-        handle);
-    };
-
-    const lane = (group) => {
-      const el = h('div', { class: 'trow', ondragover: (e) => {
-        e.preventDefault();
-        el.classList.add('over');
-      }, ondragleave: () => el.classList.remove('over'), ondrop: (e) => {
-        e.preventDefault();
-        const name = e.dataTransfer.getData('text/plain');
-        if (!(name in nodes) || laneOf(name) === group) return el.classList.remove('over');
-        if (group) nodes[name].power_group = group; else delete nodes[name].power_group;
-        redraw();
-      } },
-      group ? h('button', { type: 'button', class: 'tups pick' + here('power_groups', group), onclick: () => pick('power_groups', group) },
-        icon('battery'), h('span', { class: 'tnode-name' }, group, bad('power_groups', group)),
-        h('span', { class: 'tnode-sub' }, (draft.power_groups[group].sense || {}).adapter || 'no sensor'))
-        : h('div', { class: 'tups none' }, h('span', { class: 'tnode-sub' }, 'No power group')),
-      h('div', { class: 'tcells' }, Array.from({ length: columns }, (_, i) =>
-        h('div', { class: 'tcell' }, Object.keys(nodes).filter((n) => laneOf(n) === group && depth[n] === i).map(nodeCard)))));
-      return el;
-    };
+    draw(root);
+    for (const [name, node] of Object.entries(nodes)) {
+      const to = spot['nodes/' + name];
+      for (const dep of node.depends_on || []) {
+        const from = spot['nodes/' + dep];
+        if (!to || !from || dep === parentOf(name)) continue;
+        const mid = (from.cy + to.cy) / 2 + 30;
+        tree.prepend(svg('path', { class: 'also', d: `M${from.cx} ${from.cy + 30}C${from.cx} ${mid} ${to.cx} ${mid} ${to.cx} ${to.cy + 30}` },
+          svg('title', null, name + ' also waits for ' + dep)));
+      }
+    }
 
     const adder = (key, kindName, make) => (admin ? button('+ ' + kindName, async () => {
       const name = await create(maps[key], kindName.toLowerCase(), make);
@@ -628,29 +617,18 @@ export function configView(main, ctx, sub) {
       sel = { key, name };
       redraw();
     }, 'quiet') : null);
-
-    add(topo,
-      h('div', { class: 'topo-head' }, h('span', null, 'Power'), h('span', { class: 'topo-order' }, 'Wakes first', icon('arrow'), 'wakes last')),
-      lanes.map(lane),
-      lanes.length ? null : h('p', { class: 'muted' }, 'Nothing here yet. Add a power group, then the nodes it feeds.'),
-      h('div', { class: 'trow devices' }, h('div', { class: 'tups none' }, h('span', { class: 'tnode-sub' }, 'Devices')),
-        h('div', { class: 'chips' }, Object.keys(draft.devices).map((name) =>
-          h('button', { type: 'button', class: 'tdev pick' + here('devices', name), onclick: () => pick('devices', name) },
-            icon('chip'), name, bad('devices', name))),
-        Object.keys(draft.devices).length ? null : h('span', { class: 'muted small' }, 'No KVMs or plugs.'))),
-      links);
-    new ResizeObserver(drawLinks).observe(topo);
-
+    const devices = Object.keys(draft.devices);
     const forms = { nodes: nodeForm, power_groups: groupForm, devices: deviceForm };
     return h('div', { class: 'topo-wrap' + (sel ? ' split' : '') },
       h('div', { class: 'topo-side' },
-        h('div', { class: 'topo-scroll' }, topo),
+        h('div', { class: 'topo-scroll' }, tree),
+        devices.length ? h('div', { class: 'chips' }, h('span', { class: 'label' }, 'Devices'), devices.map((name) =>
+          h('button', { type: 'button', class: 'tdev pick' + (sel && sel.key === 'devices' && sel.name === name ? ' here' : ''), onclick: () => pick('devices', name) },
+            icon('chip'), name))) : null,
         h('div', { class: 'topo-foot' },
           adder('nodes', 'Node', (name) => (nodes[name] = { address: '', power_group: Object.keys(draft.power_groups)[0] })),
           adder('power_groups', 'Power group', (name) => (draft.power_groups[name] = {})),
-          adder('devices', 'Device', (name) => (draft.devices[name] = { adapter: 'ping', address: '' })),
-          h('span', { class: 'grow' }),
-          admin ? h('span', { class: 'hint' }, 'Drag a node\'s dot to the node that needs it. Click a line to remove it.') : null)),
+          adder('devices', 'Device', (name) => (draft.devices[name] = { adapter: 'ping', address: '' })))),
       sel ? h('aside', { class: 'inspector' },
         h('div', { class: 'page-head' }, h('span', { class: 'label' }, kinds[sel.key]), h('span', { class: 'grow' }),
           h('button', { type: 'button', class: 'quiet pick', 'aria-label': 'Close', onclick: () => pick(sel.key, sel.name) }, '✕')),

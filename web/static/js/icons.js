@@ -39,6 +39,11 @@ const paths = {
   graph: 'M3 10h6v4H3zM15 4h6v4h-6zM15 16h6v4h-6zM9 12h3M12 6v12M12 6h3M12 18h3',
 };
 
+// shape returns the outline of an icon, to place inside a larger drawing.
+export function shape(name) {
+  return svg('path', { d: paths[name] || paths.minus });
+}
+
 // icon returns a 24 by 24 line icon that takes the text colour.
 export function icon(name, cls) {
   return svg('svg', { class: 'icon ' + (cls || ''), viewBox: '0 0 24 24', 'aria-hidden': 'true' },
