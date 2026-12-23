@@ -5,10 +5,10 @@ import { ask, confirmBox } from './admin.js';
 import * as d from './draft.js';
 
 const sections = [
-  ['map', 'Map', 'graph'], ['nodes', 'Nodes', 'server'], ['power_groups', 'Power groups', 'bolt'],
+  ['nodes', 'Nodes', 'server'], ['power_groups', 'Power groups', 'bolt'],
   ['devices', 'Devices', 'chip'], ['sequence', 'Sequence', 'list'], ['controller', 'Controller', 'sliders'],
 ];
-const pages = { notify: 'Notifications', discover: 'Scan the network', yaml: 'circadian.yml' };
+const pages = { map: 'Map', notify: 'Notifications', discover: 'Scan the network', yaml: 'circadian.yml' };
 const kinds = { nodes: 'Node', power_groups: 'Power group', devices: 'Device' };
 const readyWord = { tcp: 'port', http: 'HTTP', container_health: 'container', truenas_pools: 'pools' };
 const readyKinds = [
@@ -24,8 +24,8 @@ export function configView(main, ctx, sub) {
   let yamlText = source;
   let problems = ctx.snapshot.problems || [];
   const known = (key) => key in pages || sections.some(([k]) => k === key);
-  let section = 'map';
-  let tab = 'map';
+  let section = 'nodes';
+  let tab = 'nodes';
   let stale = false;
   let checkTimer = null;
   let sel = null;
@@ -35,7 +35,7 @@ export function configView(main, ctx, sub) {
 
   function open(path) {
     const [key, name] = (path || '').split('/');
-    section = known(key) ? key : 'map';
+    section = known(key) ? key : 'nodes';
     if (!(section in pages)) tab = section;
     if (name) picked[section] = decodeURIComponent(name);
   }
@@ -92,6 +92,7 @@ export function configView(main, ctx, sub) {
       h('span', null, changed ? badge('unsaved changes', 'warn') : badge('saved', 'good')),
       stale ? h('span', { class: 'error' }, 'The file changed on disk since you started. Saving replaces it with what is here.') : null,
       h('span', { class: 'grow' }),
+      toolButton('map', 'graph', 'Map'),
       admin ? toolButton('discover', 'search', 'Scan network') : null,
       toolButton('yaml', 'file', 'YAML'),
       admin ? button('Discard', () => {
@@ -133,7 +134,7 @@ export function configView(main, ctx, sub) {
       notify: Object.keys(draft.notify || {}).length,
     };
     add(clear(tabs), sections.map(([key, title, glyph]) => {
-      const count = key === 'map' ? 0 : key === 'controller'
+      const count = key === 'controller'
         ? d.problemsFor(problems, 'controller').length + d.problemsFor(problems, 'observe').length
         : d.problemsFor(problems, key).length;
       return h('button', { type: 'button', role: 'tab', class: key === section ? 'here' : '', 'aria-selected': key === section ? 'true' : 'false', onclick: () => show(key) },
@@ -820,7 +821,7 @@ export function configView(main, ctx, sub) {
   drawPanel();
   return {
     dirty,
-    go: (path) => show(path || 'map'),
+    go: (path) => show(path || 'nodes'),
     leave: () => !dirty() || window.confirm('Leave without saving your changes?'),
     onState: () => {
       if (ctx.snapshot.source === source) return;
