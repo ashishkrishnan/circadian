@@ -56,6 +56,9 @@ func discoverCommand(ctx context.Context, args []string, stdout, stderr io.Write
 		}
 		if c.As != "" && c.Known == "" {
 			fmt.Fprintf(stdout, "    could be added as %s %q\n", strings.ReplaceAll(c.As, "_", " "), c.Key)
+			if c.Note != "" {
+				fmt.Fprintf(stdout, "    %s\n", c.Note)
+			}
 		}
 	}
 	return 0

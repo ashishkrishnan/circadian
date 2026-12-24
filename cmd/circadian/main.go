@@ -22,6 +22,9 @@ const defaultFile = "circadian.yml"
 const usage = `circadian: graceful shutdown and ordered restore for a homelab.
 
 Usage:
+  circadian init [-f circadian.yml] [network]
+      write a starting model file; with a network such as 192.0.2.0/24,
+      scan it and fill the file with what answered
   circadian validate [-f circadian.yml]
       check a model file
   circadian plan [-f circadian.yml] [-only node,node] [shutdown|restore|drill]
@@ -69,6 +72,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case "help", "--help", "-h":
 		fmt.Fprint(stdout, usage)
 		return 0
+	case "init":
+		return initCommand(ctx, args[1:], stdout, stderr)
 	case "validate":
 		return validate(args[1:], stdout, stderr)
 	case "plan":

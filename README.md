@@ -70,6 +70,7 @@ drag the shutdown order into shape, run drills and watch them live.
 
 | command | what it does |
 |---|---|
+| `init [network]` | write a starting `circadian.yml`; with a network, fill it from a scan |
 | `validate` | check `circadian.yml` |
 | `plan shutdown\|restore\|drill` | print a run without acting |
 | `drill`, `shutdown -reason …`, `restore` | run a sequence; `-only a,b` limits it |
