@@ -702,7 +702,7 @@ export function configView(main, ctx, sub) {
     const ctl = draft.controller || {};
     return h('div', null,
       h('h3', null, 'Controller'),
-      h('p', { class: 'hint' }, 'The machine circadian runs on.'),
+      h('p', { class: 'hint' }, 'The machine circadian runs on: one of your nodes, or a box of its own.'),
       h('div', { class: 'grid' }, field('Its power group', select(ctl.power_group || '', [['', '— not set —'], ...groups], (v) => {
         if (v) draft.controller = { ...ctl, power_group: v }; else delete draft.controller;
         redraw();
@@ -710,7 +710,11 @@ export function configView(main, ctx, sub) {
       draft.controller ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!ctl.self_halt, onchange: (e) => {
         draft.controller.self_halt = e.target.checked;
         touch();
-      } }), ' Power the controller off when its own battery runs low') : null,
+        redraw();
+      } }), ' Power this machine off when its own battery runs low') : null,
+      draft.controller && ctl.self_halt ? h('div', { class: 'grid' }, field('Wake itself every (minutes)',
+        number(ctl.wake_every_min, (v) => (v === undefined ? delete draft.controller.wake_every_min : (draft.controller.wake_every_min = v)), { step: '1' }),
+        'Sets the hardware clock before powering off, so the machine comes back to look for mains. Needed when the UPS cannot cut its outlets.')) : null,
       h('h3', null, 'Costs'),
       h('div', { class: 'grid' },
         field('Prometheus address', input(draft.observe.prometheus, (v) => {

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os/exec"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,6 +20,13 @@ import (
 var (
 	haltController = func(ctx context.Context) error {
 		return exec.CommandContext(ctx, "systemctl", "poweroff").Run()
+	}
+	wakeAlarm = func(ctx context.Context, at time.Time) error {
+		out, err := exec.CommandContext(ctx, "rtcwake", "-m", "no", "-t", strconv.FormatInt(at.Unix(), 10)).CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("rtcwake: %w: %s", err, strings.TrimSpace(string(out)))
+		}
+		return nil
 	}
 	onceWait = 15 * time.Second
 	tick     = time.Second
@@ -44,6 +52,7 @@ func senseCommand(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		Timers:  timers,
 		Tick:    tick,
 		Halt:    haltController,
+		Alarm:   wakeAlarm,
 		Log: func(format string, a ...any) {
 			fmt.Fprintf(stdout, "%s %s\n", timeNow().Format("15:04:05"), fmt.Sprintf(format, a...))
 		},

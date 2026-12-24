@@ -41,8 +41,10 @@ const (
 // Shutdown and Restore run the sequences and report whether they went
 // well. Halt powers the controller off; it is called, after a shutdown,
 // when the controller's own power group runs low and the model asks for
-// self_halt. PendingRestore starts the daemon in the Down phase, for a
-// controller that lost power after shutting the lab down.
+// self_halt. Alarm sets the hardware clock to power the controller on at a
+// time; it is called before Halt when the model has wake_every_min.
+// PendingRestore starts the daemon in the Down phase, for a controller
+// that lost power after shutting the lab down.
 type Daemon struct {
 	Model          *model.Model
 	Sensors        map[string]sense.Sensor
@@ -51,6 +53,7 @@ type Daemon struct {
 	Shutdown       func(ctx context.Context, reason string) bool
 	Restore        func(ctx context.Context, reason string) bool
 	Halt           func(ctx context.Context) error
+	Alarm          func(ctx context.Context, at time.Time) error
 	PendingRestore bool
 	Tick           time.Duration
 	Now            func() time.Time
@@ -241,6 +244,14 @@ func (d *Daemon) step(ctx context.Context) {
 		}
 		d.halted = true
 		d.logf("%s is low; halting the controller", ctl.PowerGroup)
+		if ctl.WakeEveryMin > 0 && d.Alarm != nil {
+			at := d.now().Add(time.Duration(ctl.WakeEveryMin * float64(time.Minute)))
+			if err := d.Alarm(ctx, at); err != nil {
+				d.logf("the wake alarm was not set: %v", err)
+			} else {
+				d.logf("the controller wakes itself at %s", at.Format("15:04"))
+			}
+		}
 		if err := d.Halt(ctx); err != nil {
 			d.logf("halt failed: %v", err)
 		}

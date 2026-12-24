@@ -113,10 +113,14 @@ type Sequence struct {
 }
 
 // Controller describes the machine circadian runs on. With SelfHalt, the
-// controller powers itself off when its own power group runs low.
+// controller powers itself off when its own power group runs low. With
+// WakeEveryMin as well, it first sets its hardware clock to power it on
+// that many minutes later, so a machine whose UPS never cut its output
+// still comes back to look for mains.
 type Controller struct {
-	PowerGroup string `yaml:"power_group"`
-	SelfHalt   bool   `yaml:"self_halt,omitempty"`
+	PowerGroup   string  `yaml:"power_group"`
+	SelfHalt     bool    `yaml:"self_halt,omitempty"`
+	WakeEveryMin float64 `yaml:"wake_every_min,omitempty"`
 }
 
 // Observe says where measured power comes from and what energy costs. A

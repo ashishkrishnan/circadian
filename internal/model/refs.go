@@ -47,6 +47,9 @@ func checkReferences(root ast.Node, m *Model) []Problem {
 		if _, ok := m.PowerGroups[ctl.PowerGroup]; !ok {
 			c.errorf([]string{"controller", "power_group"}, "power group %q is not defined", ctl.PowerGroup)
 		}
+		if ctl.WakeEveryMin > 0 && !ctl.SelfHalt {
+			c.warnf([]string{"controller", "wake_every_min"}, "does nothing without self_halt")
+		}
 	}
 	for _, name := range sortedKeys(m.PowerGroups) {
 		sense := m.PowerGroups[name].Sense

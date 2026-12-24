@@ -2,6 +2,7 @@ package trigger
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"strings"
 	"sync"
@@ -266,6 +267,41 @@ func TestControllerHaltsItselfOnceAfterShuttingDown(t *testing.T) {
 	want := []string{"shutdown: power: the controller's group ups-network is low", "halt"}
 	if got := h.got(); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls = %q, want %q", got, want)
+	}
+}
+
+func TestControllerSetsItsWakeAlarmBeforeHalting(t *testing.T) {
+	now := time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)
+	var h *harness
+	h = start(t, "onbatt", time.Minute, func(d *Daemon) {
+		d.Model.Controller.WakeEveryMin = 20
+		d.Now = func() time.Time { return now }
+		d.MaxAge = time.Hour
+		d.Alarm = func(_ context.Context, at time.Time) error {
+			h.mu.Lock()
+			h.calls = append(h.calls, "alarm "+at.Format("15:04"))
+			h.mu.Unlock()
+			return nil
+		}
+	})
+	h.servers.set(sense.Online, false)
+	h.network.set(sense.OnBattery, true)
+	h.wait("halt", func() bool { return len(h.got()) == 3 })
+	if got := h.got(); got[1] != "alarm 03:20" || got[2] != "halt" {
+		t.Errorf("calls = %q", got)
+	}
+}
+
+func TestControllerStillHaltsWhenTheAlarmFails(t *testing.T) {
+	h := start(t, "onbatt", time.Minute, func(d *Daemon) {
+		d.Model.Controller.WakeEveryMin = 20
+		d.Alarm = func(context.Context, time.Time) error { return errors.New("no clock") }
+	})
+	h.servers.set(sense.Online, false)
+	h.network.set(sense.OnBattery, true)
+	h.wait("halt", func() bool { return len(h.got()) == 2 })
+	if got := h.got(); got[1] != "halt" {
+		t.Errorf("calls = %q", got)
 	}
 }
 

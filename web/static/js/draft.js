@@ -55,7 +55,10 @@ export function prune(draft) {
   d.notify = (d.notify || []).filter((n) => n.adapter).map(pruneAdapter);
   if (empty(d.notify)) delete d.notify;
   if (empty(d.controller) || !d.controller.power_group) delete d.controller;
-  else if (!d.controller.self_halt) delete d.controller.self_halt;
+  else {
+    if (!d.controller.self_halt) delete d.controller.self_halt;
+    if (!d.controller.self_halt || !d.controller.wake_every_min) delete d.controller.wake_every_min;
+  }
   if (d.observe) {
     for (const key of ['prometheus', 'currency', 'price_per_kwh']) {
       if (empty(d.observe[key]) || d.observe[key] === 0) delete d.observe[key];

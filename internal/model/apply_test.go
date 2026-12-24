@@ -53,7 +53,7 @@ func TestApply(t *testing.T) {
 		{"new node", func(m *Model) {
 			m.Nodes["backup"] = Node{Address: "192.0.2.90", PowerGroup: "ups-servers", Shutdown: &Adapter{Adapter: "sshsystemd"}}
 			m.Sequence.Shutdown.Order[0] = append(m.Sequence.Shutdown.Order[0], "backup")
-		}, false, []string{"backup:", "# The machine circadian runs on."}, nil},
+		}, false, []string{"backup:", "# The machine circadian runs on"}, nil},
 		{"node removed", func(m *Model) {
 			delete(m.Nodes, "gpu-box")
 			m.Sequence.Shutdown.Order[0] = []string{"apps-box"}

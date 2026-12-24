@@ -109,7 +109,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 	eng, err := engine.Open(engine.Config{
 		File: *file, JournalPath: *journal, Registry: newRegistry, Notifiers: newNotifiers,
-		Options: runOptions, Halt: haltController, Tick: tick,
+		Options: runOptions, Halt: haltController, Alarm: wakeAlarm, Tick: tick,
 	})
 	if err != nil {
 		return fail("%v", err)

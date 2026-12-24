@@ -39,6 +39,7 @@ type Config struct {
 	Notifiers   func() map[string]notify.Notifier
 	Options     sequencer.Options
 	Halt        func(ctx context.Context) error
+	Alarm       func(ctx context.Context, at time.Time) error
 	Tick        time.Duration
 	ProbeEvery  time.Duration
 	WatchEvery  time.Duration
@@ -541,6 +542,7 @@ func (e *Engine) newDaemon(m *model.Model) *trigger.Daemon {
 		Timers:         timers,
 		Tick:           e.cfg.Tick,
 		Halt:           e.cfg.Halt,
+		Alarm:          e.cfg.Alarm,
 		Shutdown:       e.power("shutdown"),
 		Restore:        e.power("restore"),
 		PendingRestore: PendingRestore(e.journal.Records()),

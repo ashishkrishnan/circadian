@@ -30,7 +30,8 @@
       "required": ["power_group"],
       "properties": {
         "power_group": {"$ref": "#/$defs/name"},
-        "self_halt": {"type": "boolean"}
+        "self_halt": {"type": "boolean"},
+        "wake_every_min": {"type": "number", "minimum": 1}
       }
     },
     "sequence": {"$ref": "#/$defs/sequence"},

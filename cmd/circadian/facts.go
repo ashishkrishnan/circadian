@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"regexp"
 	"sort"
@@ -106,7 +107,23 @@ func facts(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			nicFacts(ctx, node, row)
 		}
 	}
+	if m.Controller != nil {
+		fmt.Fprintln(stdout, "this machine")
+		row("wake alarm", clockAlarm())
+	}
 	return 0
+}
+
+// clockAlarm says whether this machine can set its hardware clock to
+// power itself on, which controller.wake_every_min relies on.
+var clockAlarm = func() string {
+	if _, err := os.Stat("/sys/class/rtc/rtc0/wakealarm"); err != nil {
+		return "no hardware clock alarm here; wake_every_min would do nothing"
+	}
+	if _, err := exec.LookPath("rtcwake"); err != nil {
+		return "the clock has an alarm, but rtcwake is not installed"
+	}
+	return "available; whether the board powers on from it is only proven by trying"
 }
 
 func upsFacts(ctx context.Context, entry *model.Adapter, row func(label, text string)) {

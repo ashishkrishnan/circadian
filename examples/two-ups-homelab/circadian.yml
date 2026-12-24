@@ -27,10 +27,13 @@ power_groups:
       critical: status.alert_level==critical
       availability_topic: battery/availability
 
-# The machine circadian runs on. It halts itself when its own UPS runs low.
+# The machine circadian runs on: one of the lab's own machines or a small
+# box. It halts itself when its own UPS runs low, after setting its clock
+# to power it back on, so it returns even if that UPS never cut its output.
 controller:
   power_group: ups-network
   self_halt: true
+  wake_every_min: 30
 
 nodes:
   gpu-box:
