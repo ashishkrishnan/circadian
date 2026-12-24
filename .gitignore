@@ -9,6 +9,8 @@
 *.sqlite
 /.circadian/
 circadian.local.yml
+/data/
+.env
 
 # Editors / OS
 .DS_Store

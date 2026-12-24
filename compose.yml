@@ -1,0 +1,21 @@
+# circadian in a container. Put circadian.yml in ./data first:
+#   docker compose run --rm circadian init -f /data/circadian.yml
+#
+# Host networking is needed for Wake-on-LAN broadcasts and for scanning the
+# network. Secrets named as env://NAME in circadian.yml are read from .env.
+#
+# A container cannot power off its host, so controller.self_halt does
+# nothing here. Run the binary on the host if you need it.
+services:
+  circadian:
+    build: .
+    image: circadian
+    restart: unless-stopped
+    network_mode: host
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/data
+      # SSH keys for the ssh adapters, if they are used.
+      - ${HOME}/.ssh:/root/.ssh:ro

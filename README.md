@@ -80,6 +80,17 @@ drag the shutdown order into shape, run drills and watch them live.
 | `facts` | UPS driver, status and outlet-cut support; node state, MAC and wake-on-LAN |
 | `discover <network>` | scan a network and say what could be added |
 
+### In a container
+
+```sh
+docker compose run --rm circadian init -f /data/circadian.yml   # or copy your own into ./data
+docker compose up -d                                            # web UI on :8790
+```
+
+The compose file uses host networking, which Wake-on-LAN and the network
+scan need, and reads secrets from `.env`. A container cannot power off its
+host, so `controller.self_halt` only works when the binary runs on the host.
+
 Secrets never go in the file. Write `env://NAME` or `file://path` where a
 secret is needed and keep the value on the controller.
 
