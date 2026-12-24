@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { h, add, clear, badge, button, field, input, select, dialog, when } from './dom.js';
+import { icon } from './icons.js';
 
 const roles = ['viewer', 'operator', 'admin'];
 
@@ -7,12 +8,15 @@ export function adminView(main, ctx) {
   const users = h('div');
   const tokens = h('div');
   const audit = h('div');
+  const panel = (iconName, title, hint, ...body) => h('section', { class: 'panel' },
+    h('h2', null, icon(iconName), ' ', title), hint ? h('p', { class: 'hint' }, hint) : null, body);
   add(main, h('h1', null, 'Admin'),
-    h('section', null, h('h2', null, 'Accounts'), users),
-    h('section', null, h('h2', null, 'API tokens'),
-      h('p', { class: 'muted' }, 'A token is sent as "Authorization: Bearer …". Its secret is shown once.'), tokens),
-    ctx.session.user.via === 'session' ? h('section', null, h('h2', null, 'My password'), passwordForm(ctx)) : null,
-    h('section', null, h('h2', null, 'Audit log'), audit));
+    h('div', { class: 'admin' },
+      panel('lock', 'Accounts', null, users),
+      h('div', { class: 'stack' },
+        panel('chip', 'API tokens', 'Sent as "Authorization: Bearer …". The secret is shown once.', tokens),
+        ctx.session.user.via === 'session' ? panel('edit', 'My password', null, passwordForm(ctx)) : null)),
+    panel('list', 'Audit log', null, audit));
 
   const act = async (fn, done) => {
     try {
@@ -29,11 +33,11 @@ export function adminView(main, ctx) {
       const [u, t, a] = await Promise.all([api('GET', '/api/users'), api('GET', '/api/tokens'), api('GET', '/api/audit')]);
       drawUsers(u);
       drawTokens(t);
-      add(clear(audit), h('div', { class: 'scroll tall' }, h('table', null,
+      add(clear(audit), h('div', { class: 'scroll tall flat' }, h('table', null,
         h('thead', null, h('tr', null, ['When', 'Who', 'Action', 'Detail', 'From'].map((x) => h('th', null, x)))),
         h('tbody', null, a.map((e) => h('tr', null,
           h('td', null, when(e.time)), h('td', null, e.actor, ' ', e.role ? badge(e.role) : null),
-          h('td', { class: 'mono' }, e.action), h('td', null, e.detail || ''), h('td', { class: 'mono' }, e.remote || '')))))));
+          h('td', null, h('span', { class: 'chip mono' }, e.action)), h('td', null, e.detail || ''), h('td', { class: 'mono muted' }, e.remote || '')))))));
     } catch (err) {
       ctx.fail(err);
     }
@@ -42,13 +46,13 @@ export function adminView(main, ctx) {
   function drawUsers(list) {
     const fresh = { name: '', password: '', role: 'viewer' };
     add(clear(users), 
-      h('div', { class: 'scroll' }, h('table', null,
+      h('div', { class: 'scroll flat' }, h('table', null,
         h('thead', null, h('tr', null, ['Name', 'Role', ''].map((x) => h('th', null, x)))),
         h('tbody', null, list.map((u) => h('tr', null,
           h('td', null, u.name),
-          h('td', null, select(u.role, roles, (role) => act(() => api('PUT', '/api/users/' + encodeURIComponent(u.name), { role }), u.name + ' is now ' + role))),
+          h('td', null, select(u.role, roles, (role) => act(() => api('PUT', '/api/users/' + encodeURIComponent(u.name), { role }), u.name + ' is now ' + role), { class: 'fit', 'aria-label': 'Role of ' + u.name })),
           h('td', { class: 'right' },
-            button('Set password…', async () => {
+            button('Password…', async () => {
               const password = await ask('New password for ' + u.name, 'Password', 'password');
               if (password) act(() => api('PUT', '/api/users/' + encodeURIComponent(u.name), { role: u.role, password }), 'Password changed');
             }, 'quiet'),
@@ -68,7 +72,7 @@ export function adminView(main, ctx) {
   function drawTokens(list) {
     const fresh = { name: '', role: 'viewer' };
     add(clear(tokens), 
-      list.length ? h('div', { class: 'scroll' }, h('table', null,
+      list.length ? h('div', { class: 'scroll flat' }, h('table', null,
         h('thead', null, h('tr', null, ['Name', 'Role', 'Made by', 'Created', ''].map((x) => h('th', null, x)))),
         h('tbody', null, list.map((t) => h('tr', null,
           h('td', null, t.name), h('td', null, badge(t.role)), h('td', null, t.owner), h('td', null, when(t.created)),
