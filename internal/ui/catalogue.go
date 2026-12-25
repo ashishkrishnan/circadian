@@ -67,6 +67,14 @@ var Catalogue = map[string][]AdapterInfo{
 			{Key: "limit", About: "hosts to limit the run to (the node's name)"},
 			{Key: "extra_vars", About: "variables for the playbook, as a map"},
 		}},
+		{Name: "agent", About: "the circadian agent on the node; adopt the node from a network scan to fill this in", Options: []OptionInfo{
+			{Key: "token", About: "token from the adoption; a file:// reference", Required: true, Secret: true},
+			{Key: "fingerprint", About: "the agent's certificate, from the adoption", Required: true},
+			{Key: "port", About: "the agent's port (8793)"},
+			{Key: "wake_after_min", About: "the node's clock powers it on this many minutes after the shutdown"},
+			{Key: "dead_man_min", About: "on battery and out of contact this long, the node shuts itself down"},
+			{Key: "timeout_sec", About: "seconds to wait for the node to go down (600)"},
+		}},
 	},
 	"wake": {
 		{Name: "autopoweron", About: "the BIOS powers the node on when AC returns; just wait", Options: []OptionInfo{

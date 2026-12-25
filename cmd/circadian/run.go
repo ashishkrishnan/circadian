@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"circadian/internal/adapter"
+	"circadian/internal/adapters/agentnode"
 	"circadian/internal/adapters/ansible"
 	"circadian/internal/adapters/autopoweron"
 	"circadian/internal/adapters/jetkvm"
@@ -48,6 +49,7 @@ func realRegistry() adapter.Registry {
 			proxmox.Name:    proxmox.Adapter{},
 			redfish.Name:    redfish.Adapter{},
 			ansible.Name:    ansible.Adapter{},
+			agentnode.Name:  agentnode.Adapter{},
 		},
 		Wake: map[string]adapter.Waker{
 			autopoweron.Name: autopoweron.Adapter{},
