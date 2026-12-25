@@ -161,6 +161,29 @@ func TestFailedRunExitsNonZeroAndSaysWhy(t *testing.T) {
 	}
 }
 
+func TestAResumedDrillRestoresWhatItShutDown(t *testing.T) {
+	b := newBench(t, adapter.Up)
+	if code, out, _ := b.run("drill", "-only", "gpu-box"); code != 0 {
+		t.Fatal(out)
+	}
+	data, err := os.ReadFile(b.journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := bytes.SplitAfter(data, []byte("\n"))
+	if err := os.WriteFile(b.journal, bytes.Join(lines[:2], nil), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b.lab.Set("gpu-box", adapter.Up)
+	before := len(b.lab.Calls())
+	if code, out, _ := b.run("resume"); code != 0 {
+		t.Fatal(out)
+	}
+	if got := strings.Join(b.lab.Calls()[before:], ","); got != "shutdown gpu-box,wake gpu-box via autopoweron" {
+		t.Errorf("calls = %s", got)
+	}
+}
+
 func TestInterruptedRunMustBeResumedOrAbandoned(t *testing.T) {
 	for _, how := range []string{"resume", "abandon"} {
 		t.Run(how, func(t *testing.T) {

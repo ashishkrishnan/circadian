@@ -310,6 +310,34 @@ func TestARunCutShortByACrashIsContinuedOnStart(t *testing.T) {
 	}
 }
 
+func TestADrillCutShortByACrashStillRestores(t *testing.T) {
+	b := newBench(t)
+	if err := b.engine.Start(Request{Kind: "drill", Only: []string{"gpu-box"}}); err != nil {
+		t.Fatal(err)
+	}
+	b.wait("the drill to end", func() bool { return len(b.ended()) == 2 && b.idle() })
+	b.engine.Close()
+
+	journal := filepath.Join(filepath.Dir(b.file), ".circadian", "journal.jsonl")
+	data, err := os.ReadFile(journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := bytes.SplitAfter(data, []byte("\n"))
+	if err := os.WriteFile(journal, bytes.Join(lines[:2], nil), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b.lab.Set("gpu-box", adapter.Up)
+	before := len(b.lab.Calls())
+
+	b.open()
+	b.run()
+	b.wait("both halves to end", func() bool { return len(b.ended()) == 2 && b.idle() })
+	if got := strings.Join(b.lab.Calls()[before:], ","); got != "shutdown gpu-box,wake gpu-box via autopoweron" {
+		t.Errorf("calls after the restart = %s", got)
+	}
+}
+
 func TestSave(t *testing.T) {
 	b := newBench(t)
 	dir := filepath.Dir(b.file)

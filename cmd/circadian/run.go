@@ -289,5 +289,10 @@ func resume(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	s.reason = u.Reason
 	res, _, err := s.runner.Resume(ctx)
-	return exit(s.finish(res, err))
+	ok = s.finish(res, err)
+	if u.Plan.Drill && u.Plan.Kind == sequencer.Shutdown && ctx.Err() == nil {
+		s.only = u.Plan.Nodes()
+		ok = s.run(sequencer.Restore, true) && ok
+	}
+	return exit(ok)
 }

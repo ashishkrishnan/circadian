@@ -475,7 +475,7 @@ func (e *Engine) power(kind string) func(ctx context.Context, reason string) boo
 
 // Run watches the power groups and the nodes until the context ends. A
 // run that was interrupted when the engine last stopped is continued
-// first.
+// first; if it was the shutdown half of a drill, the restore half follows.
 func (e *Engine) Run(ctx context.Context) error {
 	if u, ok := e.journal.Unfinished(); ok && e.Model() != nil {
 		req := Request{Kind: string(u.Plan.Kind), Reason: u.Reason, Actor: "circadian"}
@@ -483,6 +483,10 @@ func (e *Engine) Run(ctx context.Context) error {
 			m := e.Model()
 			res, _, err := e.runner(m, isPower(u.Reason), u.Plan.Kind).Resume(runCtx)
 			e.finish(runCtx, m, res, u.Reason, err)
+			if u.Plan.Drill && u.Plan.Kind == sequencer.Shutdown && runCtx.Err() == nil {
+				req.Only = u.Plan.Nodes()
+				e.sequence(runCtx, sequencer.Restore, true, req)
+			}
 			done()
 		}
 	}

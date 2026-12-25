@@ -32,6 +32,15 @@ type Plan struct {
 	Drill     bool          `json:"drill,omitempty"`
 }
 
+// Nodes returns every node of the plan, in tier order.
+func (p Plan) Nodes() []string {
+	var nodes []string
+	for _, tier := range p.Tiers {
+		nodes = append(nodes, tier...)
+	}
+	return nodes
+}
+
 // BuildOptions narrow a plan. Only limits it to the named nodes. Drill
 // marks it as a drill, which removes the outlet cut.
 type BuildOptions struct {
