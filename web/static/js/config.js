@@ -521,6 +521,7 @@ export function configView(main, ctx, sub) {
       .filter((dep) => nodes[dep] && groupOf(dep) === groupOf(name) && depth[dep] < depth[name])
       .sort((a, b) => depth[b] - depth[a])[0];
     const leaf = (name) => ({ id: 'nodes/' + name, key: 'nodes', name, glyph: 'server', sub: nodes[name].address,
+      also: (nodes[name].depends_on || []).filter((dep) => nodes[dep] && dep !== parentOf(name)),
       kids: Object.keys(nodes).filter((n) => parentOf(n) === name).map(leaf) });
     const branch = (group) => ({ id: 'power_groups/' + group, key: group ? 'power_groups' : '', name: group || 'No power group',
       glyph: group ? 'battery' : 'alert', tone: group ? 'good' : 'muted', sub: group ? (draft.power_groups[group].sense || {}).adapter || 'no sensor' : '',
@@ -548,10 +549,8 @@ export function configView(main, ctx, sub) {
     const tree = svg('svg', { class: 'tree', viewBox: `0 0 ${width} ${height}`, width, height, role: 'group', 'aria-label': 'Map of the lab' });
     const count = (item) => item.kids.reduce((n, kid) => n + 1 + count(kid), 0);
     const short = (text) => (text.length > 16 ? text.slice(0, 15) + '…' : text);
-    const spot = {};
 
     const draw = (item) => {
-      spot[item.id] = item;
       const stem = item.cy + 76, bar = item.cy + stepY - 16, r = 12;
       if (item.kids.length) tree.append(svg('path', { class: 'branch', d: `M${item.cx} ${stem}V${item.open ? bar - r : stem + 18}` }));
       if (item.open) {
@@ -571,6 +570,8 @@ export function configView(main, ctx, sub) {
         svg('rect', { class: 'titem-box', x: -58, y: -6, width: 116, height: 82, rx: 12 }),
         svg('g', { class: 'titem-icon', transform: 'translate(-17 0) scale(1.42)' }, shape(item.glyph)),
         flawed ? svg('circle', { class: 'titem-flaw', cx: 20, cy: 2, r: 5 }) : null,
+        item.also && item.also.length ? svg('g', { class: 'titem-also', transform: 'translate(-34 8)' },
+          svg('title', null, 'Also waits for ' + item.also.join(', ')), svg('circle', { r: 9 }), svg('text', { y: 4 }, '+' + item.also.length)) : null,
         svg('text', { class: 'titem-name', y: 54 }, short(item.name)),
         item.sub ? svg('text', { class: 'titem-sub', y: 70 }, short(item.sub)) : null);
       if (item.key) {
@@ -600,16 +601,6 @@ export function configView(main, ctx, sub) {
       }
     };
     draw(root);
-    for (const [name, node] of Object.entries(nodes)) {
-      const to = spot['nodes/' + name];
-      for (const dep of node.depends_on || []) {
-        const from = spot['nodes/' + dep];
-        if (!to || !from || dep === parentOf(name)) continue;
-        const mid = (from.cy + to.cy) / 2 + 30;
-        tree.prepend(svg('path', { class: 'also', d: `M${from.cx} ${from.cy + 30}C${from.cx} ${mid} ${to.cx} ${mid} ${to.cx} ${to.cy + 30}` },
-          svg('title', null, name + ' also waits for ' + dep)));
-      }
-    }
 
     const adder = (key, kindName, make) => (admin ? button('+ ' + kindName, async () => {
       const name = await create(maps[key], kindName.toLowerCase(), make);

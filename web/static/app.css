@@ -239,7 +239,8 @@ select.more { width: auto; max-width: 100%; margin-top: .3rem; border-color: tra
 .topo-scroll { text-align: center; }
 .tree { display: inline-block; max-width: none; }
 .branch { fill: none; stroke: var(--good); stroke-width: 1.3; opacity: .75; }
-.also { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 4 4; opacity: .6; }
+.titem-also circle { fill: var(--chip); stroke: var(--muted); stroke-width: 1; }
+.titem-also text { fill: var(--muted); font-size: 10px; font-weight: 600; text-anchor: middle; }
 .titem-box { fill: transparent; stroke: transparent; stroke-width: 1.5; transition: fill .15s, stroke .15s; }
 .titem.can { cursor: pointer; outline: none; }
 .titem.can:hover .titem-box, .titem.can:focus-visible .titem-box { fill: var(--chip); }
