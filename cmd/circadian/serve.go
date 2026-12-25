@@ -21,6 +21,7 @@ import (
 	"circadian/internal/model"
 	"circadian/internal/power"
 	"circadian/internal/secret"
+	"circadian/internal/sense"
 	"circadian/internal/ui"
 	"circadian/web"
 )
@@ -127,6 +128,10 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		Scan: func(ctx context.Context, network string, m *model.Model) ([]discover.Candidate, error) {
 			return discover.Scan(ctx, network, m, discover.Options{MAC: arpLookup})
 		},
+		Adopt: func(ctx context.Context, address, code string) (map[string]any, string, error) {
+			entry, info, err := adoptNode(ctx, *file, address, code)
+			return entry, nodeKey(info.Name), err
+		},
 	}
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
@@ -154,6 +159,9 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		_ = eng.Run(runCtx)
 		close(engineDone)
 	}()
+	go beatAgents(runCtx, beatEvery, stderr, eng.Model, func(group string) bool {
+		return eng.Snapshot().Groups[group].Mains == sense.OnBattery
+	})
 	code := 0
 	select {
 	case <-ctx.Done():

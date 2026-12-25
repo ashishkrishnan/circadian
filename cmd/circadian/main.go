@@ -47,6 +47,11 @@ Usage:
   circadian serve [-f circadian.yml] [-listen :8790]
       the web interface, with the same watching as sense; see -h for
       single sign-on, trusted-header and TLS options
+  circadian agent [-listen :8793] [-dir /var/lib/circadian-agent]
+      run on a node, optionally, so that it can be adopted with a pairing
+      code and shut down without an SSH login
+  circadian adopt [-f circadian.yml] <address> <code>
+      adopt a node that runs the agent
   circadian version
       print the version
 `
@@ -94,6 +99,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return discoverCommand(ctx, args[1:], stdout, stderr)
 	case "serve":
 		return serve(ctx, args[1:], stdout, stderr)
+	case "agent":
+		return agentCommand(ctx, args[1:], stdout, stderr)
+	case "adopt":
+		return adoptCommand(ctx, args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "circadian: unknown command %q\n\n%s", args[0], usage)
 		return 2

@@ -38,6 +38,9 @@ type Server struct {
 	Version       string
 	// Scan finds machines on a network; discover.Scan is used if nil.
 	Scan func(ctx context.Context, network string, m *model.Model) ([]discover.Candidate, error)
+	// Adopt pairs with the agent on a node and returns the node entry to
+	// add and a name for it; adoption is refused if nil.
+	Adopt func(ctx context.Context, address, code string) (entry map[string]any, key string, err error)
 	// Power builds the power report; the zero Reporter is used if nil.
 	Power func(ctx context.Context, m *model.Model) power.Report
 }
@@ -100,6 +103,7 @@ func (s *Server) Handler() http.Handler {
 	api("DELETE /api/tokens/{id}", Admin, s.deleteToken)
 	api("GET /api/power", Viewer, s.power)
 	api("POST /api/discover", Admin, s.discover)
+	api("POST /api/adopt", Admin, s.adopt)
 	api("GET /api/audit", Admin, func(*http.Request, Identity) (any, error) { return s.Auth.AuditLog(500), nil })
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
@@ -510,6 +514,26 @@ func (s *Server) discover(r *http.Request, id Identity) (any, error) {
 		found = []discover.Candidate{}
 	}
 	return map[string]any{"candidates": found}, nil
+}
+
+func (s *Server) adopt(r *http.Request, id Identity) (any, error) {
+	var req struct {
+		Address string `json:"address"`
+		Code    string `json:"code"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		return nil, err
+	}
+	if s.Adopt == nil || req.Address == "" || req.Code == "" {
+		return nil, fail(http.StatusBadRequest, "adoption needs an address and the agent's pairing code")
+	}
+	entry, key, err := s.Adopt(r.Context(), req.Address, req.Code)
+	if err != nil {
+		s.audit(r, id, "adopt.refused", req.Address)
+		return nil, fail(http.StatusBadGateway, "%v", err)
+	}
+	s.audit(r, id, "adopt", req.Address)
+	return map[string]any{"suggest": entry, "key": key}, nil
 }
 
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {

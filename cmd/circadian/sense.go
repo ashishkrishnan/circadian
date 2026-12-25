@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"circadian/internal/engine"
+	"circadian/internal/model"
 	"circadian/internal/sense"
 	"circadian/internal/sequencer"
 	"circadian/internal/trigger"
@@ -80,6 +81,9 @@ func senseCommand(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	if d.PendingRestore {
 		d.Log("the last run was a power shutdown; waiting for mains to restore")
 	}
+	go beatAgents(ctx, beatEvery, stderr, func() *model.Model { return s.model }, func(group string) bool {
+		return d.States()[group].Mains == sense.OnBattery
+	})
 	_ = d.Run(ctx)
 	return 0
 }

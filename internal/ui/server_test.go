@@ -610,3 +610,28 @@ func TestPowerAndDiscovery(t *testing.T) {
 		t.Errorf("audit = %+v", e)
 	}
 }
+
+func TestAdoptionIsForAdminsAndIsAudited(t *testing.T) {
+	s := newSite(t)
+	admin := s.admin()
+	s.server.Adopt = func(_ context.Context, address, code string) (map[string]any, string, error) {
+		if code != "RIGHT" {
+			return nil, "", errors.New("that is not the pairing code")
+		}
+		return map[string]any{"address": address}, "tower", nil
+	}
+	got := admin.must("POST", "/api/adopt", map[string]string{"address": "192.0.2.50", "code": "RIGHT"})
+	if got["key"] != "tower" || got["suggest"].(map[string]any)["address"] != "192.0.2.50" {
+		t.Errorf("adopt = %v", got)
+	}
+	if code, _, _ := admin.do("POST", "/api/adopt", map[string]string{"address": "192.0.2.50", "code": "WRONG"}); code != http.StatusBadGateway {
+		t.Errorf("wrong code = %d", code)
+	}
+	if code, _, _ := admin.do("POST", "/api/adopt", map[string]string{"address": "192.0.2.50"}); code != http.StatusBadRequest {
+		t.Errorf("no code = %d", code)
+	}
+	log := s.server.Auth.AuditLog(3)
+	if log[0].Action != "adopt.refused" || log[1].Action != "adopt" || log[1].Detail != "192.0.2.50" {
+		t.Errorf("audit = %+v", log)
+	}
+}
