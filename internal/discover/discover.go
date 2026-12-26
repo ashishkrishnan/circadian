@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"circadian/internal/agent"
 	"circadian/internal/model"
 	"circadian/internal/nut"
 )
@@ -30,13 +31,14 @@ const (
 	HTTP  = "http"
 	HTTPS = "https"
 	NUT   = "nut"
+	Agent = "agent"
 	TCP   = "tcp"
 )
 
 // DefaultPorts are the ports a scan tries, with how each is fingerprinted.
 var DefaultPorts = map[int]string{
 	22: SSH, 80: HTTP, 443: HTTPS, 3493: NUT, 1883: TCP, 2049: TCP, 445: TCP,
-	8006: HTTPS, 5000: HTTP, 8123: HTTP,
+	8006: HTTPS, 5000: HTTP, 8123: HTTP, agent.DefaultPort: Agent,
 }
 
 // MaxHosts is the largest network a scan accepts.
@@ -71,6 +73,11 @@ type Candidate struct {
 	Suggest  map[string]any `json:"suggest,omitempty"`
 	// Note says what the suggestion still needs, such as a secret.
 	Note string `json:"note,omitempty"`
+	// Adopt is true for a node that runs the circadian agent: it is added
+	// by adopting it with the agent's pairing code.
+	Adopt bool `json:"adopt,omitempty"`
+	// AgentPort is the agent's port when it is not the usual one.
+	AgentPort int `json:"agent_port,omitempty"`
 }
 
 // Scan probes every address of the network and returns those that
@@ -253,6 +260,18 @@ func fingerprint(ctx context.Context, address string, port int, protocol string,
 		}
 		sort.Strings(names)
 		return "NUT server with UPS " + strings.Join(names, ", "), true
+	case Agent:
+		_ = conn.Close()
+		c := agent.Client{Address: address, Port: port, Timeout: 4 * timeout}
+		info, err := c.Info(context.WithoutCancel(ctx))
+		if err != nil {
+			return "", true
+		}
+		text := "circadian agent on " + info.Name
+		if info.Paired {
+			text += ", already adopted"
+		}
+		return text, true
 	case HTTP, HTTPS:
 		_ = conn.Close()
 		client := &http.Client{
@@ -366,6 +385,15 @@ func classify(c *Candidate, protocols map[string]int) {
 		node(kind, shutdown, ready)
 	}
 	switch {
+	case has("circadian agent"):
+		c.Kind, c.Adopt = "circadian-agent", true
+		c.Note = "adopt it with the pairing code its agent printed"
+		if has("already adopted") {
+			c.Note = "another circadian adopted it; adopting it here ends that"
+		}
+		if port := protocols[Agent]; port != agent.DefaultPort {
+			c.AgentPort = port
+		}
 	case has("truenas"):
 		node("truenas", map[string]any{"adapter": "truenas", "api_key": "env://TRUENAS_API_KEY"},
 			map[string]any{"tcp": 443}, map[string]any{"truenas_pools": "ONLINE"})

@@ -60,6 +60,13 @@ func discoverCommand(ctx context.Context, args []string, stdout, stderr io.Write
 				fmt.Fprintf(stdout, "    %s\n", c.Note)
 			}
 		}
+		if c.Adopt && c.Known == "" {
+			target := c.Address
+			if c.AgentPort != 0 {
+				target = fmt.Sprintf("%s:%d", c.Address, c.AgentPort)
+			}
+			fmt.Fprintf(stdout, "    runs the circadian agent: circadian adopt %s <pairing code>\n", target)
+		}
 	}
 	return 0
 }

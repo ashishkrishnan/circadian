@@ -2,6 +2,7 @@ package discover
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"net"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"circadian/internal/agent"
 	"circadian/internal/model"
 	"circadian/internal/nut/nuttest"
 )
@@ -174,6 +176,22 @@ func TestAHostReachedOverSSHUsesItsSSHPort(t *testing.T) {
 	c := scan(t, map[int]string{ssh: SSH, webPage(t, false, "<title>Tower/Main - Unraid</title>"): HTTP}, nil)
 	shutdown := map[string]any{"adapter": "sshcommand", "command": "powerdown", "port": ssh}
 	if !reflect.DeepEqual(c.Suggest["shutdown"], shutdown) || !reflect.DeepEqual(c.Suggest["ready"], []any{map[string]any{"tcp": ssh}}) || c.Note != "" {
+		t.Errorf("candidate = %+v", c)
+	}
+}
+
+func TestANodeRunningTheAgentCanBeAdopted(t *testing.T) {
+	a := &agent.Agent{Dir: t.TempDir(), Name: "tower"}
+	if _, err := a.Open(); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewUnstartedServer(a.Handler())
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{a.Certificate()}}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	p := port(t, strings.TrimPrefix(srv.URL, "https://"))
+	c := scan(t, map[int]string{p: Agent, sshBanner(t): SSH}, nil)
+	if c.Kind != "circadian-agent" || !c.Adopt || c.AgentPort != p || c.As != "" || c.Evidence[0] != fmt.Sprintf("%d: circadian agent on tower", p) {
 		t.Errorf("candidate = %+v", c)
 	}
 }

@@ -735,6 +735,20 @@ export function configView(main, ctx, sub) {
             h('td', { class: 'mono' }, c.address), h('td', null, c.kind, c.note ? h('div', { class: 'small muted' }, c.note) : null), h('td', null, c.name || ''), h('td', { class: 'mono' }, c.mac || ''),
             h('td', { class: 'small' }, (c.evidence || []).map((x) => h('div', null, x))),
             h('td', { class: 'right' }, c.known ? h('span', { class: 'muted' }, 'already ' + c.known)
+              : c.adopt ? button('Adopt…', async () => {
+                const code = await ask('Adopt ' + (c.name || c.address), 'Pairing code the agent printed');
+                if (!code) return;
+                try {
+                  const res = await api('POST', '/api/adopt', { address: c.agent_port ? c.address + ':' + c.agent_port : c.address, code });
+                  const added = d.addCandidate(draft, { as: 'node', key: res.key, suggest: res.suggest });
+                  section = added.section;
+                  picked[added.section] = added.key;
+                  redraw();
+                  ctx.toast('Adopted ' + added.key + '. Put it in the order, then save.', 'good');
+                } catch (err) {
+                  ctx.fail(err);
+                }
+              }, 'primary')
               : c.as ? button('Add as ' + c.as.replace('_', ' '), () => {
                 const added = d.addCandidate(draft, c);
                 if (!added) return;
