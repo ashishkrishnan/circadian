@@ -47,6 +47,9 @@ Usage:
   circadian serve [-f circadian.yml] [-listen :8790]
       the web interface, with the same watching as sense; see -h for
       single sign-on, trusted-header and TLS options
+  circadian demo [-listen 127.0.0.1:8790]
+      a simulated lab and UPS behind the real web interface, to try a
+      drill or a power failure with no hardware
   circadian agent [-listen :8793] [-dir /var/lib/circadian-agent]
       run on a node, optionally, so that it can be adopted with a pairing
       code and shut down without an SSH login
@@ -99,6 +102,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return discoverCommand(ctx, args[1:], stdout, stderr)
 	case "serve":
 		return serve(ctx, args[1:], stdout, stderr)
+	case "demo":
+		return demo(ctx, args[1:], stdout, stderr)
 	case "agent":
 		return agentCommand(ctx, args[1:], stdout, stderr)
 	case "adopt":

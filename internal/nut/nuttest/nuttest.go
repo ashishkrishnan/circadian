@@ -29,12 +29,22 @@ type Server struct {
 // Start runs the server until the test ends.
 func Start(t *testing.T) *Server {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	s, stop, err := Listen()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = ln.Close() })
-	s := &Server{Addr: ln.Addr().String(), Username: "circadian", Password: "pw", vars: map[string]map[string]string{}, conns: map[net.Conn]bool{}}
+	t.Cleanup(stop)
+	return s
+}
+
+// Listen runs the server until stop is called. It is for simulations
+// outside tests.
+func Listen() (s *Server, stop func(), err error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, nil, err
+	}
+	s = &Server{Addr: ln.Addr().String(), Username: "circadian", Password: "pw", vars: map[string]map[string]string{}, conns: map[net.Conn]bool{}}
 	go func() {
 		for {
 			conn, err := ln.Accept()
@@ -44,7 +54,7 @@ func Start(t *testing.T) *Server {
 			go s.serve(conn)
 		}
 	}()
-	return s
+	return s, func() { _ = ln.Close() }, nil
 }
 
 // Set sets a variable of a UPS, creating the UPS if needed.
