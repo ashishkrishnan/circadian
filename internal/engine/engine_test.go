@@ -150,7 +150,7 @@ func (b *bench) ended() []string {
 
 func TestDrillRunsOneAtATimeAndPublishesRecords(t *testing.T) {
 	b := newBench(t)
-	b.lab.Work = 20 * time.Millisecond
+	b.lab.Hold = make(chan struct{})
 	events, cancel := b.engine.Subscribe()
 	defer cancel()
 
@@ -163,6 +163,7 @@ func TestDrillRunsOneAtATimeAndPublishesRecords(t *testing.T) {
 	if c := b.engine.Snapshot().Current; c == nil || c.Kind != "drill" || c.Actor != "ada" || c.Reason != "drill" {
 		t.Errorf("current = %+v", c)
 	}
+	close(b.lab.Hold)
 	b.wait("the drill to end", b.idle)
 	if got := b.ended(); len(got) != 2 || got[0] != "shutdown done " || got[1] != "restore done " {
 		t.Errorf("runs = %q", got)

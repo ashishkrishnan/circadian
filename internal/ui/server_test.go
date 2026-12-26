@@ -302,11 +302,12 @@ func TestRunsAreStartedListedAndStreamed(t *testing.T) {
 	if code, _, _ := admin.do("POST", "/api/runs", map[string]any{"kind": "shutdown", "reason": "power: forged"}); code != http.StatusBadRequest {
 		t.Errorf("reserved reason = %d", code)
 	}
-	s.lab.Work = 30 * time.Millisecond
+	s.lab.Hold = make(chan struct{})
 	admin.must("POST", "/api/runs", map[string]any{"kind": "drill", "only": []string{"gpu-box"}})
 	if code, _, _ := admin.do("POST", "/api/runs", map[string]any{"kind": "restore"}); code != http.StatusConflict {
 		t.Errorf("second run = %d", code)
 	}
+	close(s.lab.Hold)
 
 	seen := map[string]int{}
 	deadline := time.After(10 * time.Second)
