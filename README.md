@@ -6,7 +6,7 @@
 
 **Graceful shutdown and ordered restore for your homelab when the power goes.**
 
-[What it does](#what-it-does) • [Quickstart](#quickstart) • [Where it runs](#where-it-runs) • [The agent](#the-agent-optional) • [Power figures](#power-figures-from-prometheus) • [Supported](#what-is-supported-today) • [Why the name](#why-the-name)
+[What it does](#what-it-does) • [Quickstart](#quickstart) • [Where it runs](#where-it-runs) • [The agent](#the-agent-optional) • [Power figures](#power-figures) • [Supported](#what-is-supported-today) • [Why the name](#why-the-name)
 
 [![CI](https://github.com/ashishkrishnan/circadian/actions/workflows/ci.yml/badge.svg)](https://github.com/ashishkrishnan/circadian/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
@@ -48,27 +48,16 @@ mains returns → UPS restores outlets → machines with "power on after AC loss
        repair anything that raced storage, clear silences, notify
 ```
 
-- **The sequence is data.** One file, `circadian.yml`: power groups, nodes,
-  devices, dependencies, order. The UI edits the same file.
-- **Everything is an adapter.** Shut down over SSH, a NAS API, a hypervisor
-  API; wake with Wake-on-LAN, a KVM, a smart plug, a relay on the power
-  button; sense power with NUT, MQTT or a timer; notify Slack, Alertmanager,
-  a dead-man's switch.
-- **No extra hardware needed.** No agent on the nodes, no dedicated box,
-  no microcontroller. Each of those is an option, described under
-  [Where it runs](#where-it-runs) and [The agent](#the-agent-optional).
-- **Recipes** for common platforms are in [docs/recipes](docs/recipes):
-  Kubernetes and k3s, Home Assistant. Docker on Linux, TrueNAS, Proxmox and
-  anything with SSH have adapters of their own.
-- **Safe by default.** Plan first, drill one node, never cut a UPS during a
-  drill, skip what is already in the target state, resume after the
-  controller itself loses power.
-- **Observability built in.** Live power-group and node state, watts, kWh
-  and cost, event timeline, drill history, Prometheus metrics.
-- **Login or SSO**, with viewer / operator / admin roles.
-- **Lite edition** for tiny hardware: `go build -tags lite` leaves the web
-  UI out, for a Pi Zero, an OpenWrt router or FreeBSD. An ESP32 firmware
-  that runs a frozen sequence is planned.
+- **The sequence is data.** One file, `circadian.yml`; the UI edits the same file.
+- **Everything is an adapter.** SSH, NAS and hypervisor APIs to shut down;
+  Wake-on-LAN, a KVM or a smart plug to wake; NUT, MQTT or a timer to sense power.
+- **No extra hardware.** No agent, dedicated box or microcontroller needed.
+- **Safe by default.** Plan first, drill one node, never cut a UPS in a
+  drill, resume after the controller itself loses power.
+- **Built in:** live state, watts and cost, drill history, Prometheus
+  metrics, login or SSO with roles.
+- **Recipes** for Kubernetes and Home Assistant in [docs/recipes](docs/recipes);
+  a UI-less lite build for tiny hardware (`go build -tags lite`).
 
 ## Quickstart
 
@@ -86,9 +75,7 @@ go build -o circadian ./cmd/circadian
 ./circadian serve                          # web UI on :8790, and the power watch
 ```
 
-The first visit to the web UI creates the admin account. From there you can
-edit every part of the configuration, scan the network for machines to add,
-drag the shutdown order into shape, run drills and watch them live.
+The first visit to the web UI creates the admin account.
 
 | command | what it does |
 |---|---|
@@ -120,64 +107,23 @@ secret is needed and keep the value on the controller.
 
 ## Where it runs
 
-On any Linux machine in the lab, including one of the nodes. Set
-`controller.self_halt` and that machine shuts itself down last, when its
-own battery runs low, and runs the restore when it boots again. It has to
-power on by itself:
-
-- **"Power on after AC loss" in the BIOS, and a UPS that cuts its
-  outlets.** circadian tells the UPS to cut at the end of the shutdown;
-  when mains returns the outlets come back and the machine boots.
-- **A UPS that cannot cut its outlets.** If mains returns before the
-  battery is flat, the machine never sees power drop and stays off. Set
-  `controller.wake_every_min`: before halting, circadian sets the hardware
-  clock to power the machine on that many minutes later. It boots, looks
-  for mains, and restores the lab or halts again. `circadian facts` says
-  whether the machine has a clock alarm; whether the board powers on from
-  it is only proven by trying.
-
-Choose a host that draws little, sits on the same UPS as the network gear,
-holds the UPS data cable, and needs no other node to boot. Do not list that
-host as a node; `self_halt` is what shuts it down.
-
-A small box of its own that stays up through the whole outage is sturdier,
-because it is there to see mains return. It is an option, not a need.
+On any Linux machine in the lab, one of the nodes included. With
+`controller.self_halt` that machine shuts itself down last and runs the
+restore when it boots again. No dedicated box is needed.
+[More](docs/CONTROLLER.md)
 
 ## The agent (optional)
 
-Nodes need nothing installed: circadian reaches them over SSH or their own
-API. The agent is for when you would rather not hand out an SSH login, or
-want what only software on the node can do:
+Nodes need nothing installed. The agent is for nodes where you would rather
+not hand out an SSH login: adopt it with a pairing code, and it keeps
+Wake-on-LAN armed, sets a wake alarm, and shuts the node down if circadian
+goes quiet on battery. [More](docs/AGENT.md)
 
-- **Adoption with a pairing code.** The agent prints a code when it starts.
-  A network scan in the web UI lists the node with an Adopt button; or run
-  `circadian adopt <address> <code>`. The token it hands over is kept in a
-  file beside the model, never in it, and its certificate is pinned.
-- **Wake-on-LAN kept armed.** Set on every start and before every shutdown.
-- **A wake alarm.** `wake_after_min` sets the node's hardware clock to
-  power it on after the shutdown.
-- **A dead man.** With `dead_man_min`, a node that is on battery and has
-  not heard from circadian for that long shuts itself down.
+## Power figures
 
-```sh
-circadian agent        # on the node, as root; see docs/AGENT.md for a systemd unit
-```
-
-It is the same binary, Linux only, and it does not report metrics: for
-those, see below.
-
-## Power figures from Prometheus
-
-If you already run Prometheus, give `observe.prometheus` its address and
-each node a `watts_query`; the Power page then shows measured watts, energy
-and cost. Without it, the `watts` typed into a node are used, or the
-reading of a metering smart plug. These figures are for display only. The
-decision to shut down never depends on Prometheus, which is usually on a
-node that goes down during the outage.
-
-The other direction works too: scrape `/metrics` (with an API token, or
-`serve -metrics-public`) for `circadian_*` series about power groups, nodes
-and runs.
+Watts, energy and cost come from your Prometheus, a metering smart plug, or
+figures you type in. They are for display only; shutting down never depends
+on them. [More](docs/POWER.md)
 
 ### What is supported today
 
