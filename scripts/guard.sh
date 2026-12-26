@@ -16,12 +16,12 @@ files() {
 }
 
 scan() {
-  files | tr '\n' '\0' | xargs -0 grep -IEn "$@" /dev/null || true
+  files | tr '\n' '\0' | xargs -0 grep -In "$@" /dev/null || true
 }
 
 status=0
 
-found=$(scan -e "$ip" -e "$mac" | sed -E "s/$allowed_mac//g" | grep -E -e "$ip" -e "$mac" || true)
+found=$(scan -E -e "$ip" -e "$mac" | sed -E "s/$allowed_mac//g" | grep -E -e "$ip" -e "$mac" || true)
 if [ -n "$found" ]; then
   echo "$found"
   echo "guard: private IPv4 or MAC addresses found; use 192.0.2.x and 02:00:00:00:00:xx" >&2
