@@ -111,8 +111,18 @@ func TestShutdownRunsTiersInOrderThenCutsOutlets(t *testing.T) {
 
 func TestNodesInATierRunInParallel(t *testing.T) {
 	g := newRig(t, adapter.Up)
-	g.lab.Work = 10 * time.Millisecond
-	g.run(t, Shutdown, BuildOptions{})
+	g.lab.Hold = make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		g.run(t, Shutdown, BuildOptions{})
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for g.lab.MaxParallel() < 2 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	close(g.lab.Hold)
+	<-done
 	if got := g.lab.MaxParallel(); got != 2 {
 		t.Errorf("max parallel = %d, want 2", got)
 	}

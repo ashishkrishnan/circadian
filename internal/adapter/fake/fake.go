@@ -31,6 +31,9 @@ type Lab struct {
 	Notes map[string]string
 	// Work is how long each shutdown or wake call takes.
 	Work time.Duration
+	// Hold, when set, keeps every shutdown or wake call in flight until
+	// it is closed.
+	Hold chan struct{}
 
 	mu          sync.Mutex
 	states      map[string]adapter.State
@@ -115,6 +118,9 @@ func (l *Lab) begin(call string, req *adapter.Request) {
 	l.active++
 	l.maxParallel = max(l.maxParallel, l.active)
 	l.mu.Unlock()
+	if l.Hold != nil {
+		<-l.Hold
+	}
 	time.Sleep(l.Work)
 }
 
