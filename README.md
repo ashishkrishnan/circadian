@@ -8,6 +8,7 @@
 
 [What it does](#what-it-does) • [Quickstart](#quickstart) • [Where it runs](#where-it-runs) • [The agent](#the-agent-optional) • [Power figures](#power-figures-from-prometheus) • [Supported](#what-is-supported-today) • [Why the name](#why-the-name)
 
+[![CI](https://github.com/ashishkrishnan/circadian/actions/workflows/ci.yml/badge.svg)](https://github.com/ashishkrishnan/circadian/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
 </div>
