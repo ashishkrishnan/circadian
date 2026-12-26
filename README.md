@@ -1,8 +1,16 @@
-<img src="web/static/icon.svg" width="88" alt="">
+<div align="center">
+
+<img src="web/static/icon.svg" width="160" alt="circadian">
 
 # circadian
 
 **Graceful shutdown and ordered restore for your homelab when the power goes.**
+
+[What it does](#what-it-does) • [Quickstart](#quickstart) • [Where it runs](#where-it-runs) • [The agent](#the-agent-optional) • [Power figures](#power-figures-from-prometheus) • [Supported](#what-is-supported-today) • [Why the name](#why-the-name)
+
+[![license](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+
+</div>
 
 Circadian watches your UPS (or any power signal), shuts your machines down in
 the order you define when the battery runs low, and brings them back in
