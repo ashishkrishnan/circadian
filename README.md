@@ -32,32 +32,14 @@ sequence into shape, run drills, and watch power, energy and cost.
 ## What it does
 
 ```
-power group "ups-servers" reports ON BATTERY
-  └─ grace timer (3 min) ── mains back? cancel
-       └─ shutdown sequence
-            tier 1  gpu-box, apps-box     (parallel)
-            tier 2  core
-            tier 3  nas                   (storage last)
-            then    tell the UPS to cut its outlets
-
-mains returns → UPS restores outlets → machines with "power on after AC loss" boot
-  └─ restore sequence, from dependencies
-       nas   → wait: pools online, NFS up
-       core  → wait: container platform up
-       gpu-box, apps-box → wake (auto-on, Wake-on-LAN, KVM, smart plug, ...) → wait: ready checks
-       repair anything that raced storage, clear silences, notify
+mains fails    → grace timer → shut down in order: apps, then core, then storage → cut the UPS outlets
+mains returns  → machines boot → restore in dependency order: storage, core, apps → notify
 ```
 
-- **The sequence is data.** One file, `circadian.yml`; the UI edits the same file.
-- **Everything is an adapter.** SSH, NAS and hypervisor APIs to shut down;
-  Wake-on-LAN, a KVM or a smart plug to wake; NUT, MQTT or a timer to sense power.
-- **No extra hardware.** No agent, dedicated box or microcontroller needed.
-- **Safe by default.** Plan first, drill one node, never cut a UPS in a
-  drill, resume after the controller itself loses power.
-- **Built in:** live state, watts and cost, drill history, Prometheus
-  metrics, login or SSO with roles.
-- **Recipes** for Kubernetes and Home Assistant in [docs/recipes](docs/recipes);
-  a UI-less lite build for tiny hardware (`go build -tags lite`).
+- **One file.** `circadian.yml` holds the whole sequence; the UI edits it.
+- **Adapters for everything.** SSH, NAS and hypervisor APIs, Wake-on-LAN, KVMs, smart plugs, NUT, MQTT.
+- **No extra hardware.** No agent or dedicated box needed.
+- **Safe by default.** Plan first, drill one node, resume after a crash.
 
 ## Quickstart
 
@@ -140,6 +122,11 @@ on them. [More](docs/POWER.md)
 - **Notify**: Slack, Alertmanager silences, healthchecks.
 - **Web UI**: local accounts, OpenID Connect, trusted-header proxies, three
   roles, API tokens, audit log, `/metrics`.
+
+Recipes for [Kubernetes](docs/recipes/kubernetes.md) and
+[Home Assistant](docs/recipes/home-assistant.md); writing an adapter is in
+[docs/ADAPTERS.md](docs/ADAPTERS.md). `go build -tags lite` leaves the web
+UI out for tiny hardware.
 
 ## Why the name
 
