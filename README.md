@@ -19,6 +19,11 @@ a machine you already have, one of the nodes it manages included, and it
 comes with a web UI to discover what is on your network, drag the
 sequence into shape, run drills, and watch power, energy and cost.
 
+<p align="center">
+<img src="docs/screenshots/overview.png" width="49%" alt="The overview while a shutdown runs: tiers going down in order, both power groups on battery">
+<img src="docs/screenshots/map.png" width="49%" alt="The configuration map: mains, power groups and nodes as a tree, with one node open for editing">
+</p>
+
 > Status: **early**. The engine, the adapters listed below, the agent and
 > the web UI work against pretend hardware in the tests. It has not yet
 > been proven on a real lab: start with `plan`, then a drill of one node.
