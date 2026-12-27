@@ -27,8 +27,6 @@ sequence into shape, run drills, and watch power, energy and cost.
 <img src="docs/screenshots/map.png" width="49%" alt="The configuration map: mains, power groups and nodes as a tree, with one node open for editing">
 </p>
 
-> Status: **early**, and still under test.
-
 ## What it does
 
 ```
