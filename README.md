@@ -25,9 +25,7 @@ sequence into shape, run drills, and watch power, energy and cost.
 <img src="docs/screenshots/map.png" width="49%" alt="The configuration map: mains, power groups and nodes as a tree, with one node open for editing">
 </p>
 
-> Status: **early**. The engine, the adapters listed below, the agent and
-> the web UI work against pretend hardware in the tests. It has not yet
-> been proven on a real lab: start with `plan`, then a drill of one node.
+> Status: **early**, and still under test.
 
 ## What it does
 
