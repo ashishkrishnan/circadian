@@ -6,6 +6,8 @@
 
 **Graceful shutdown and ordered restore for your homelab when the power goes.**
 
+<img src="docs/how-it-works.gif" alt="Mains fails, the UPS goes on battery, the nodes shut down in order, and come back in order when mains returns" width="720">
+
 [What it does](#what-it-does) • [Quickstart](#quickstart) • [Where it runs](#where-it-runs) • [The agent](#the-agent-optional) • [Power figures](#power-figures) • [Supported](#what-is-supported-today) • [Why the name](#why-the-name)
 
 [![CI](https://github.com/ashishkrishnan/circadian/actions/workflows/ci.yml/badge.svg)](https://github.com/ashishkrishnan/circadian/actions/workflows/ci.yml)
