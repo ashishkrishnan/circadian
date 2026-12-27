@@ -1,6 +1,6 @@
 # Home Assistant
 
-Not yet tried on a real install. Use `plan` and a one-node drill first.
+Use `plan` and a one-node drill first.
 
 ## Home Assistant OS
 

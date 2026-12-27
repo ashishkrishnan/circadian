@@ -1,6 +1,6 @@
 # Kubernetes and k3s
 
-Not yet tried on a real cluster. Use `plan` and a one-node drill first.
+Use `plan` and a one-node drill first.
 
 A node is drained before it is shut down, so that workloads move or stop
 cleanly, and uncordoned when it is back.
